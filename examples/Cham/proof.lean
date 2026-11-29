@@ -43,7 +43,7 @@ def invP : Pattern Solution := [cellP]
 /-- `cham(invP) ⊆ invP`: both rules keep a cell and the tokens. -/
 theorem cham_preserves_inv : isOverPost cham invP invP := by
   narrow cham from invP
-    using [Solution.union_unit, Solution.unit_union]
+    using [Solution.union_empty, Solution.empty_union]
     as post hpost
   refine over_of_subsumes hpost.1 (subsumes_of_cover fun a ha => ?_)
   rw [← post_eq] at ha

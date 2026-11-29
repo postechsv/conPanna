@@ -61,7 +61,7 @@ theorem plus_pre_eq {a b : Act} {P Q : Proc} {M : Choice} :
     cases h
     exact ⟨rfl, rfl, Choice.ext_iff.2 (by simpa using hM)⟩
   · rintro ⟨rfl, rfl, rfl⟩
-    exact Choice.union_unit _
+    exact Choice.plus_zero _
 
 theorem waiting_eq {a : Act} {P : Proc} {M : Choice} :
     plus (pre a P) M = waiting ↔ a = .inp .lock ∧ P = critical ∧ M = zero :=
@@ -70,7 +70,7 @@ theorem waiting_eq {a : Act} {P : Proc} {M : Choice} :
 /-- `ccs(invP) ⊆ invP`: communication takes the lock, the silent step gives it back. -/
 theorem ccs_preserves_inv : isOverPost ccs invP invP := by
   narrow ccs from invP
-    using [Proc.union_unit, Proc.unit_union, Choice.union_unit, Choice.unit_union,
+    using [Proc.par_nil, Proc.nil_par, Choice.plus_zero, Choice.zero_plus,
       allWaiting_par, allWaiting_nil, allWaiting_choice, waiting_eq]
     as post hpost
   refine over_of_subsumes hpost.1 (subsumes_of_cover fun a ha => ?_)

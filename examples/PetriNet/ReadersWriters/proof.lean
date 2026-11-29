@@ -47,7 +47,7 @@ theorem allIdle_tok : allIdle tok ↔ False := by simp [allIdle]
 /-- `net(invP) ⊆ invP`: every transition preserves the invariant. -/
 theorem net_preserves_inv : isOverPost net invP invP := by
   narrow net from invP
-    using [Marking.union_unit, Marking.unit_union, allIdle_plus, allIdle_unit, allIdle_idle,
+    using [Marking.union_empty, Marking.empty_union, allIdle_plus, allIdle_unit, allIdle_idle,
       allIdle_reading, allIdle_writing, allIdle_tok]
     as post hpost
   refine over_of_subsumes hpost.1 (subsumes_of_cover fun a ha => ?_)

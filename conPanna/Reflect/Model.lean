@@ -88,14 +88,14 @@ def mkTbl (st : Dumper.State) : MetaM Tbl := do
         -- a generated sort without equations at the top: read the constructor off its view
         let nctors := (st.ops.filter (·.result == o.result)).size
         let wild := if nctors > 1 then " | _ => none" else ""
-        let f := s!"(fun v : {user}.View => match v with | .{c} {" ".intercalate as} => some {tupleText as}{wild})"
-        pure { maude := o.name, args, res, build, unbuild := s!"fun y => {f} ({user}.toView y)",
-               pat := s!".{c} ..", viewFn := f, viewLemma := s!"{user}.toView_{c}" }
+        let f := s!"(fun v : {user}.Internal.View => match v with | .{c} {" ".intercalate as} => some {tupleText as}{wild})"
+        pure { maude := o.name, args, res, build, unbuild := s!"fun y => {f} ({user}.Internal.toView y)",
+               pat := s!".{c} ..", viewFn := f, viewLemma := s!"{user}.Internal.toView_{c}" }
       | .quot user (some _) =>
         -- an atom of an ACU sort: read it off a single-atom value
         let f := s!"(fun v : Option {user}.Atom => match v with | some (.{c} {" ".intercalate as}) => some {tupleText as} | _ => none)"
-        pure { maude := o.name, args, res, build, unbuild := s!"fun y => {f} ({user}.unbuildAtom y)",
-               pat := s!"some (.{c} ..)", viewFn := f, viewLemma := s!"{user}.unbuildAtom_{c}" }
+        pure { maude := o.name, args, res, build, unbuild := s!"fun y => {f} ({user}.Internal.unbuildAtom y)",
+               pat := s!"some (.{c} ..)", viewFn := f, viewLemma := s!"{user}.Internal.unbuildAtom_{c}" }
       | _ =>
         let some (.ctorInfo ci) := env.find? ctor | throwError "reflect: {ctor} is not a constructor"
         let some (.inductInfo ii) := env.find? ci.induct | throwError "reflect: {ctor}"
@@ -123,7 +123,7 @@ def mkTbl (st : Dumper.State) : MetaM Tbl := do
     | .quot user bag =>
       let si ← sidx s.name
       match bag with
-      | none => t := { t with view := t.view.insert si (s!"{user}.toView", s!"{user}.View") }
+      | none => t := { t with view := t.view.insert si (s!"{user}.Internal.toView", s!"{user}.Internal.View") }
       | some (u, z) =>
         let i := t.acus.size
         let lifted (m : String) : Name :=
@@ -132,7 +132,7 @@ def mkTbl (st : Dumper.State) : MetaM Tbl := do
                       acuOfSort := t.acuOfSort.insert si i,
                       acuName := (t.acuName.insert u (i, true)).insert z (i, false),
                       acuOf := (t.acuOf.insert (lifted u) (i, true)).insert (lifted z) (i, false),
-                      view := t.view.insert si (s!"{user}.unbuildAtom", s!"Option {user}.Atom") }
+                      view := t.view.insert si (s!"{user}.Internal.unbuildAtom", s!"Option {user}.Atom") }
     | _ => pure ()
   return t
 

@@ -40,7 +40,7 @@ def invP : Pattern Marking := [worthP]
 /-- `net(invP) ⊆ invP`: every transition keeps the value. -/
 theorem net_preserves_inv : isOverPost net invP invP := by
   narrow net from invP
-    using [Marking.union_unit, Marking.unit_union]
+    using [Marking.union_empty, Marking.empty_union]
     as post hpost
   refine over_of_subsumes hpost.1 (subsumes_of_cover fun a ha => ?_)
   rw [← post_eq] at ha

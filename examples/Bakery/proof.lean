@@ -112,7 +112,7 @@ theorem allIdle_of_noCrit {PS : ProcSet} (hnc : noCrit PS) (ht : tickets PS = 0)
 /-- `bakery(invP) ⊆ invP`: every step of the protocol preserves the invariant. -/
 theorem bakery_preserves_inv : isOverPost bakery invP invP := by
   narrow bakery from invP
-    using [ProcSet.union_unit, ProcSet.unit_union,                      -- the ACU theory
+    using [ProcSet.union_empty, ProcSet.empty_union,                      -- the ACU theory
       Multiset.nodup_add, Multiset.disjoint_singleton,                  -- multisets
       tickets_plus, tickets_wait, tickets_idle, tickets_crit, tickets_unit,   -- the domain
       allIdle_plus, allIdle_wait, allIdle_idle, allIdle_crit,
@@ -179,7 +179,7 @@ theorem bakery_preserves_inv : isOverPost bakery invP invP := by
 /-- `abortable(invP) ⊆ invP`: abort and skip preserve the invariant too. -/
 theorem abortable_preserves_inv : isOverPost abortable invP invP := by
   narrow abortable from invP
-    using [ProcSet.union_unit, ProcSet.unit_union,                      -- the ACU theory
+    using [ProcSet.union_empty, ProcSet.empty_union,                      -- the ACU theory
       Multiset.nodup_add, Multiset.disjoint_singleton,                  -- multisets
       tickets_plus, tickets_wait, tickets_idle, tickets_crit, tickets_unit,   -- the domain
       allIdle_plus, allIdle_wait, allIdle_idle, allIdle_crit,
