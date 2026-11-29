@@ -479,31 +479,82 @@ class Deriv:
             raise ValueError(f"Maude's {sy.op} system is weaker than the calculus's")
         sels = [[mine.index(k) for k in s if k in mine] for s in maude_sel]
         assert sorted(map(sorted, sels)) == sorted(legal(basis, bounds)), "selections differ"
-        st = self.step("acu-solve")
-        sel_text, premises = [], []
-        for s_maude, s in zip(maude_sel, sels):
-            alien = [j for j, b in enumerate(bounds) if b == 1]
-            Z, th, pending = {}, {}, []
-            for p in s:
-                aliens = [U[j] for j in alien if basis[p][j]]
-                Z[p] = aliens[0] if aliens else self.fresh(sy.op)
-                pending += [(u, aliens[0]) for u in aliens[1:]]
-            for j, u in enumerate(U):
-                if bounds[j] == INF:
-                    th[u] = A(sy.op, tuple(Z[p] for p in s for _ in range(basis[p][j])))
-            E2, alpha2, ren2 = self.apply(th, pending + [e for i, e in enumerate(E) if i not in eqs], alpha, ren)
-            b, ren2 = follow(s_maude, lambda k: sig.norm(subst(Z[mine.index(k)] if k in mine else unit(k), th)), ren2)
-            fresh = [Z[p].name for p in s if not any(basis[p][j] for j in alien)]
-            sel_text.append(f"(sel ({' '.join(map(str, s))}) :fresh ({' '.join(fresh)}))")
-            premises.append(self.derive(E2, alpha2, b, 0, ren2))
+        # Maude solves the equations of one operator together. Equations with disjoint
+        # unknowns (blocks) are independent: their solutions are products, and they are
+        # solved one after the other, one acu-solve step per block (the calculus's steps
+        # solve one equation).
+        comp = list(range(len(rows_ours)))
+        def find(r):
+            while comp[r] != r:
+                r = comp[r]
+            return r
+        for j in range(len(U)):
+            rs = [r for r, row in enumerate(rows_ours) if row[j]]
+            for r in rs[1:]:
+                comp[find(r)] = find(rs[0])
+        groups = {}
+        for r in range(len(rows_ours)):
+            groups.setdefault(find(r), []).append(r)
+        blocks = []
+        for rs in groups.values():
+            cs = [j for j in range(len(U)) if any(rows_ours[r][j] for r in rs)]
+            ps = [q for q, v in enumerate(basis) if any(v[j] for j in cs)]
+            blocks.append((rs, cs, ps))
+        if sorted(j for _, cs, _ in blocks for j in cs) != list(range(len(U))) or \
+                sorted(q for _, _, ps in blocks for q in ps) != list(range(len(basis))):
+            raise ValueError(f"Maude's {sy.op} system does not split into its equations")
         bd = lambda b: "inf" if b == INF else str(b)
-        st[2] = (f":op {sy.op} :eqs ({' '.join(map(str, eqs))})\n   :unknowns ({' '.join(map(sexp, U))})"
-                 f"\n   :bounds ({' '.join(map(bd, bounds))})"
-                 f"\n   :rows ({' '.join('(' + ' '.join(map(str, r)) + ')' for r in rows_ours)})"
-                 f"\n   :basis ({' '.join('(' + ' '.join(map(str, v)) + ')' for v in basis)})"
-                 f"\n   :selections ({' '.join(sel_text)})")
-        st[3] = premises
-        return st[0]
+
+        def emit(bi, E, pos, alpha, ren, th_acc, chosen, Zg):
+            """The acu-solve step of block bi; pos: Maude-side equation index -> its index
+            in E; th_acc: the substitution so far; chosen, Zg: the selected vectors of the
+            blocks before (positions in sy.basis) and their terms."""
+            rs, cs, ps = blocks[bi]
+            UB = [U[j] for j in cs]
+            boundsB = [bounds[j] for j in cs]
+            basisB = [[basis[q][j] for j in cs] for q in ps]
+            rowsB = [[rows_ours[r][j] for j in cs] for r in rs]
+            here = [pos[eqs[r]] for r in rs]
+            st = self.step("acu-solve")
+            sel_text, premises = [], []
+            for sB in legal(basisB, boundsB):
+                alien = [j for j, b in enumerate(boundsB) if b == 1]
+                Z, th, pending = {}, {}, []
+                for p in sB:
+                    aliens = [UB[j] for j in alien if basisB[p][j]]
+                    Z[p] = aliens[0] if aliens else self.fresh(sy.op)
+                    pending += [(u, aliens[0]) for u in aliens[1:]]
+                for j, u in enumerate(UB):
+                    if boundsB[j] == INF:
+                        th[u] = A(sy.op, tuple(Z[p] for p in sB for _ in range(basisB[p][j])))
+                rest = [i for i in range(len(E)) if i not in here]
+                E2, alpha2, ren2 = self.apply(th, pending + [E[i] for i in rest], alpha, ren)
+                pos2 = {q: len(pending) + rest.index(i) for q, i in pos.items() if i in rest}
+                th2 = {x: self.sig.norm(subst(t, th)) for x, t in th_acc.items()}
+                th2.update(th)
+                chosen2 = chosen + [mine[ps[p]] for p in sB]
+                Zg2 = dict(Zg)
+                Zg2.update({mine[ps[p]]: Z[p] for p in sB})
+                if bi + 1 < len(blocks):
+                    premises.append(emit(bi + 1, E2, pos2, alpha2, ren2, th2, chosen2, Zg2))
+                else:
+                    extra = lambda k: sig.norm(subst(Zg2[k] if k in Zg2 else unit(k), th2))
+                    # Maude's selection with these vectors of the system
+                    s_maude = next((sm for sm in maude_sel
+                                    if sorted(k for k in sm if k in mine) == sorted(chosen2)), chosen2)
+                    b, ren3 = follow(s_maude, extra, ren2)
+                    premises.append(self.derive(E2, alpha2, b, 0, ren3))
+                fresh = [Z[p].name for p in sB if not any(basisB[p][j] for j in alien)]
+                sel_text.append(f"(sel ({' '.join(map(str, sB))}) :fresh ({' '.join(fresh)}))")
+            st[2] = (f":op {sy.op} :eqs ({' '.join(map(str, here))})\n   :unknowns ({' '.join(map(sexp, UB))})"
+                     f"\n   :bounds ({' '.join(map(bd, boundsB))})"
+                     f"\n   :rows ({' '.join('(' + ' '.join(map(str, r)) + ')' for r in rowsB)})"
+                     f"\n   :basis ({' '.join('(' + ' '.join(map(str, v)) + ')' for v in basisB)})"
+                     f"\n   :selections ({' '.join(sel_text)})")
+            st[3] = premises
+            return st[0]
+
+        return emit(0, E, {i: i for i in eqs}, alpha, ren, {}, [], {})
 
 
 # ----------------------------------------------------------------------------- driver

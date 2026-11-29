@@ -7,47 +7,63 @@ import conPanna.Unification.Tactics.maudeMatch
 import conPanna.narrow
 
 /-!
-A one-shot mutual exclusion in CCS. The lock is the output `l̄.0`; a waiting client
-`l.τ.l̄.0` takes it, is critical while it offers `τ`, and gives the lock back by the silent
-step. Invariant: either the lock is free or exactly one client is critical, and all other
-components are waiting clients.
+The semaphore mutex: the invariant and its proof. A client is idle (`Client`, or unfolded:
+`p.τ.v̄.Client`), critical (`τ.v̄.Client`) or releasing (`v̄.Client`). Invariant: either the
+semaphore is free (`Sem`, or `p̄.v.Sem`) and every client idle, or it is taken (`v.Sem`) and
+exactly one client critical or releasing, the others idle.
 -/
 
 namespace CCS
 
 open Expresso Unification Narrowing Subsumption Proc Choice
 
-/-- The lock, free: `l̄.0`. -/
-def free : Proc := choice (pre (Act.out .lock) nil)
+/-- A releasing client: `v̄.Client`. -/
+abbrev releasing : Proc := choice (pre (Act.out .v) (call .client))
 
-/-- A critical client: `τ.l̄.0`. -/
-def critical : Proc := choice (pre Act.tau free)
+/-- A critical client: `τ.v̄.Client`. -/
+abbrev critical : Proc := choice (pre Act.tau releasing)
 
-/-- A waiting client: `l.τ.l̄.0`, as a choice. -/
-def waiting : Choice := pre (Act.inp .lock) critical
+/-- An idle client, unfolded: `p.τ.v̄.Client`, as a choice. -/
+abbrev idle : Choice := pre (Act.inp .p) critical
 
-/-- Every component of `R` is a waiting client. -/
-def allWaiting (R : Proc) : Prop := ∀ a ∈ R.toMultiset, a = .choice waiting
+/-- The semaphore, taken: `v.Sem`. -/
+abbrev taken : Proc := choice (pre (Act.inp .v) (call .sem))
 
-/-- `l̄.0 | R`: the lock is free. -/
+/-- Every component of `R` is an idle client. -/
+def allIdle (R : Proc) : Prop :=
+  ∀ a ∈ R.toMultiset, a = .call .client ∨ a = .choice idle
+
+/-- `Sem | R`: the semaphore free, not unfolded. -/
+def semP : Patch Proc := .bind fun (R : Proc) => ⟨par (call .sem) R, allIdle R⟩
+
+/-- `p̄.v.Sem | R`: the semaphore free. -/
 def freeP : Patch Proc := .bind fun (R : Proc) =>
-  ⟨par (choice (pre (Act.out .lock) nil)) R, allWaiting R⟩
+  ⟨par (choice (pre (Act.out .p) (choice (pre (Act.inp .v) (call .sem))))) R, allIdle R⟩
 
-/-- `τ.l̄.0 | R`: one client is critical. -/
+/-- `v.Sem | τ.v̄.Client | R`: one client critical. -/
 def criticalP : Patch Proc := .bind fun (R : Proc) =>
-  ⟨par (choice (pre Act.tau (choice (pre (Act.out .lock) nil)))) R, allWaiting R⟩
+  ⟨par (choice (pre (Act.inp .v) (call .sem)))
+    (par (choice (pre Act.tau (choice (pre (Act.out .v) (call .client))))) R), allIdle R⟩
 
-def invP : Pattern Proc := [freeP, criticalP]
+/-- `v.Sem | v̄.Client | R`: one client releasing. -/
+def releasingP : Patch Proc := .bind fun (R : Proc) =>
+  ⟨par (choice (pre (Act.inp .v) (call .sem)))
+    (par (choice (pre (Act.out .v) (call .client))) R), allIdle R⟩
+
+def invP : Pattern Proc := [semP, freeP, criticalP, releasingP]
 
 /-! ## Domain lemmas -/
 
-theorem allWaiting_par (X Y : Proc) : allWaiting (par X Y) ↔ allWaiting X ∧ allWaiting Y := by
-  simp [allWaiting, or_imp, forall_and]
+@[simp] theorem allIdle_par (X Y : Proc) : allIdle (par X Y) ↔ allIdle X ∧ allIdle Y := by
+  simp [allIdle, or_imp, forall_and]
 
-theorem allWaiting_nil : allWaiting nil := by simp [allWaiting]
+theorem allIdle_nil : allIdle nil := by simp [allIdle]
 
-theorem allWaiting_choice (M : Choice) : allWaiting (choice M) ↔ M = waiting := by
-  simp [allWaiting]
+@[simp] theorem allIdle_call (A : Const) : allIdle (call A) ↔ A = .client := by
+  simp [allIdle]
+
+@[simp] theorem allIdle_choice (M : Choice) : allIdle (choice M) ↔ M = idle := by
+  simp [allIdle]
 
 /-- A sum equals a single prefix when it is that prefix plus nothing. -/
 theorem plus_pre_eq {a b : Act} {P Q : Proc} {M : Choice} :
@@ -63,27 +79,33 @@ theorem plus_pre_eq {a b : Act} {P Q : Proc} {M : Choice} :
   · rintro ⟨rfl, rfl, rfl⟩
     exact Choice.plus_zero _
 
-theorem waiting_eq {a : Act} {P : Proc} {M : Choice} :
-    plus (pre a P) M = waiting ↔ a = .inp .lock ∧ P = critical ∧ M = zero :=
+theorem idle_eq {a : Act} {P : Proc} {M : Choice} :
+    plus (pre a P) M = idle ↔ a = .inp .p ∧ P = critical ∧ M = zero :=
   plus_pre_eq
 
-/-- `ccs(invP) ⊆ invP`: communication takes the lock, the silent step gives it back. -/
+/-- `ccs(invP) ⊆ invP`: every step keeps the semaphore discipline. -/
 theorem ccs_preserves_inv : isOverPost ccs invP invP := by
   narrow ccs from invP
     using [Proc.par_nil, Proc.nil_par, Choice.plus_zero, Choice.zero_plus,
-      allWaiting_par, allWaiting_nil, allWaiting_choice, waiting_eq]
+      allIdle_par, allIdle_nil, allIdle_call, allIdle_choice, idle_eq]
     as post hpost
   refine over_of_subsumes hpost.1 (subsumes_of_cover fun a ha => ?_)
   rw [← post_eq] at ha
   simp only [List.mem_cons, List.not_mem_nil, or_false] at ha
-  rcases ha with rfl | rfl
-  · -- communication: the client took the lock (`Q = τ.l̄.0`, `N = 0`) and is critical
+  rcases ha with rfl | ha
+  · -- communication on `p`: the client took the semaphore (`Q = τ.v̄.Client`, `N = 0`)
     apply subsumes_one
     refine ⟨criticalP, by simp [invP], ?_⟩
     unfold ccs_preserves_inv.post_1 criticalP
     refine subsumes_of_match (fun x => x.1) fun x hc => ⟨?_, hc.2⟩
-    simp [hc.1.1, critical, free]
-  · -- silent step: the critical client gave the lock back
-    apply subsumes_one; maude_match freeP; exact hc
+    simp [hc.1.1]
+  -- the rest: the release on `v`, the critical `τ`, and the unfoldings; each lands in one
+  -- of the patterns, the unfolded constants among the idle clients
+  rcases ha with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> apply subsumes_one <;>
+    first
+    | (maude_match semP; simp_all)
+    | (maude_match freeP; simp_all)
+    | (maude_match criticalP; simp_all)
+    | (maude_match releasingP; simp_all)
 
 end CCS

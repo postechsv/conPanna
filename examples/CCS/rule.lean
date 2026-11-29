@@ -2,9 +2,13 @@ import examples.CCS.ctor
 import conPanna.core
 
 /-!
-The reductions: a communication between two parallel choices offering `c̄` and `c`, and a
-silent step. A reduction commits a choice: the other summands (`M`, `N`) are discarded.
-`R` is the rest of the parallel composition.
+The reductions: a communication between two parallel choices offering `c̄` and `c`, a
+silent step, and the unfolding of the process constants. A reduction commits a choice: the
+other summands (`M`, `N`) are discarded. `R` is the rest of the parallel composition.
+
+The constants: a semaphore and its clients.
+* `Sem ≝ p̄.v.Sem`: hand out the semaphore on `p`, wait for it back on `v`;
+* `Client ≝ p.τ.v̄.Client`: take the semaphore, work (the critical `τ`), give it back.
 -/
 
 namespace CCS
@@ -22,6 +26,17 @@ def commR : Rule Proc :=
 def tauR : Rule Proc := .bind fun ((P, M, R) : Proc × Choice × Proc) =>
   { lhs := par (choice (plus (pre Act.tau P) M)) R, rhs := par P R }
 
-def ccs : System Proc := [commR, tauR]
+/-- `Sem | R ⇒ p̄.v.Sem | R`: unfold the semaphore. -/
+def semR : Rule Proc := .bind fun (R : Proc) =>
+  { lhs := par (call .sem) R,
+    rhs := par (choice (pre (Act.out .p) (choice (pre (Act.inp .v) (call .sem))))) R }
+
+/-- `Client | R ⇒ p.τ.v̄.Client | R`: unfold a client. -/
+def clientR : Rule Proc := .bind fun (R : Proc) =>
+  { lhs := par (call .client) R,
+    rhs := par (choice (pre (Act.inp .p)
+      (choice (pre Act.tau (choice (pre (Act.out .v) (call .client))))))) R }
+
+def ccs : System Proc := [commR, tauR, semR, clientR]
 
 end CCS
