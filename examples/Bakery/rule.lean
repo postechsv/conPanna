@@ -1,6 +1,5 @@
 import examples.Bakery.ctor
 import conPanna.core
-import conPanna.BaseTheory.Multiset
 
 /-!
 Bakery, N processes: the rules, one package of type `System`. Each rule acts on one

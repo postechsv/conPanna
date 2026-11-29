@@ -2,8 +2,9 @@
 
 Prototype framework and tactics for constrained-pattern unification and narrowing.
 
-- `Expres- `conPanna/` is the whole framework:
-  - patterns and rules (`core.lean`), and ACU sorts as quotient types (`BaseTheory/ACU.lean`);
+- `conPanna/` is the whole framework:
+  - patterns and rules (`core.lean`), and ACU sorts as quotient types generated from
+    Maude-style free declarations by `#quotient_model` (`QuotientModel.lean`);
   - unification and its certification calculus (`Unification/`), narrowing reduced to
     unification (`Narrowing/`), and the `narrow` tactic (`narrow.lean`);
   - the model dumper (`Dumper.lean`) and the Maude tactics `maude_unify` and `maude_match`

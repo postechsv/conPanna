@@ -1,6 +1,6 @@
 import conPanna.Reflect.Eval
 import conPanna.Reflect.MinimalBound
-import conPanna.BaseTheory.Multiset
+import Mathlib.Data.Multiset.UnionInter
 import Mathlib.Tactic.Ring
 
 /-!

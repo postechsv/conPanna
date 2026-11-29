@@ -1,5 +1,4 @@
 import examples.Bakery.rule
-import conPanna.BaseTheory.Multiset
 import conPanna.Narrowing.Narrowing
 import conPanna.Unification.Tactics.maudeUnify
 import conPanna.Later
@@ -163,7 +162,8 @@ theorem bakery_preserves_inv : isOverPost bakery invP invP := by
     · -- N = M + 1: no ticket fits in (M, M+1), so R is all idle: initialP
       refine ⟨initialP, by simp [invP], ?_⟩
       unfold initialP
-      refine subsumes_of_match (fun x => (x.1, union (single (Mode.idle)) x.2.2)) fun x hc => ⟨?_, ?_⟩
+      refine subsumes_of_match (fun x => (x.1, union (single (Mode.idle)) x.2.2))
+        fun x hc => ⟨?_, ?_⟩
       · simp [hc.2]
       · obtain ⟨⟨-, hnc, ⟨hgt, hlt⟩, -⟩, hN⟩ := hc
         have ht : tickets x.2.2 = 0 := Multiset.eq_zero_of_forall_notMem fun t h => by
@@ -172,7 +172,8 @@ theorem bakery_preserves_inv : isOverPost bakery invP invP := by
     · -- N ≠ M + 1: waitingP
       maude_match waitingP
       obtain ⟨⟨hMN, hnc, ⟨hgt, hlt⟩, hnd⟩, hN⟩ := hc
-      simp only [noCrit_plus, noCrit_idle, tickets_plus, tickets_idle, Multiset.zero_add, Multiset.add_zero, true_and, and_true]
+      simp only [noCrit_plus, noCrit_idle, tickets_plus, tickets_idle,
+      Multiset.add_zero, and_true]
       refine ⟨by omega, hnc, fun t ht => ⟨by have := hgt t ht; omega, hlt t ht⟩, hnd⟩
 
 /-- `abortable(invP) ⊆ invP`: abort and skip preserve the invariant too. -/
@@ -193,13 +194,15 @@ theorem abortable_preserves_inv : isOverPost abortable invP invP := by
     apply subsumes_one
     maude_match waitingP
     obtain ⟨hMN, hnc, ⟨⟨-, hle⟩, -, hlt⟩, -, hnd⟩ := hc
-    simp only [noCrit_plus, noCrit_idle, tickets_plus, tickets_idle, Multiset.zero_add, Multiset.add_zero, true_and, and_true]
+    simp only [noCrit_plus, noCrit_idle, tickets_plus, tickets_idle,
+      Multiset.add_zero, and_true]
     exact ⟨hMN, hnc, fun t ht => ⟨hle t ht, hlt t ht⟩, hnd⟩
   · -- abort: ⟨N, M, {idle} + ({crit M} + Z)⟩ | …  ⊑  criticalP
     apply subsumes_one
     maude_match criticalP
     obtain ⟨hMN, hnc, ⟨⟨-, hgt⟩, -, hlt⟩, -, hnd⟩ := hc
-    simp only [noCrit_plus, noCrit_idle, tickets_plus, tickets_idle, Multiset.zero_add, Multiset.add_zero, true_and, and_true]
+    simp only [noCrit_plus, noCrit_idle, tickets_plus, tickets_idle,
+      Multiset.add_zero, and_true]
     exact ⟨hMN, hnc, fun t ht => ⟨hgt t ht, hlt t ht⟩, hnd⟩
   · -- skip: ⟨N, M+1, R⟩ | …, nobody holds M, so the tickets lie in [M+1, N)
     unfold abortable_preserves_inv.post_3
