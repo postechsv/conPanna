@@ -113,7 +113,7 @@ theorem tsort_eval {vs : List Nat} {ρ : M.Valuation} (hρ : M.WS vs ρ) :
     simp only [eval] at h
     split at h
     · next A hA =>
-      cases hs : M.sumL ρ A ts with
+      cases hs : (M.evalL ρ ts).bind (M.bagOf A) with
       | none => simp [hs] at h
       | some X => simp only [hs, Option.map_some, Option.some.injEq] at h; subst h; simp [tsort, hA]
     · simp at h
@@ -131,9 +131,7 @@ theorem eval_congr {ρ ρ' : M.Valuation} :
     rw [evalL_congr ts (fun x hx => h x (by simp [occursT, hx]))]
   | .acu f ts, h => by
     simp only [eval]
-    split
-    · rw [sumL_congr _ ts (fun x hx => h x (by simp [occursT, hx]))]
-    · rfl
+    rw [evalL_congr ts (fun x hx => h x (by simp [occursT, hx]))]
 theorem evalL_congr {ρ ρ' : M.Valuation} :
     ∀ (ts : List Term), (∀ x, occursTL x ts = true → ρ x = ρ' x) → M.evalL ρ ts = M.evalL ρ' ts
   | [], _ => rfl
@@ -141,16 +139,6 @@ theorem evalL_congr {ρ ρ' : M.Valuation} :
     simp only [evalL]
     rw [eval_congr t (fun x hx => h x (by simp [occursTL, hx])),
       evalL_congr ts (fun x hx => h x (by simp [occursTL, hx]))]
-theorem sumL_congr {ρ ρ' : M.Valuation} (A : AcuOp M.T) :
-    ∀ (ts : List Term), (∀ x, occursTL x ts = true → ρ x = ρ' x) → M.sumL ρ A ts = M.sumL ρ' A ts
-  | [], _ => rfl
-  | [t], h => by
-    simp only [sumL]
-    rw [eval_congr t (fun x hx => h x (by simp [occursTL, hx]))]
-  | t :: t' :: ts, h => by
-    simp only [sumL]
-    rw [eval_congr t (fun x hx => h x (by simp [occursTL, hx])),
-      sumL_congr A (t' :: ts) (fun x hx => h x (by simp only [occursTL] at hx ⊢; simp [hx]))]
 end
 
 /-- The valuation a substitution produces: `σ x` evaluated, or `ρ x` outside its domain. -/
@@ -166,23 +154,11 @@ theorem eval_subst (ρ : M.Valuation) (σ : Nat → Option Term) :
     simp only [subst, eval, substV]
     cases σ x <;> rfl
   | .app f ts => by simp only [subst, eval]; rw [evalL_subst ρ σ ts]
-  | .acu f ts => by
-    simp only [subst, eval]
-    split
-    · rw [sumL_subst ρ σ _ ts]
-    · rfl
+  | .acu f ts => by simp only [subst, eval]; rw [evalL_subst ρ σ ts]
 theorem evalL_subst (ρ : M.Valuation) (σ : Nat → Option Term) :
     ∀ ts, M.evalL ρ (substL σ ts) = M.evalL (substV ρ σ) ts
   | [] => rfl
   | t :: ts => by simp only [substL, evalL]; rw [eval_subst ρ σ t, evalL_subst ρ σ ts]
-theorem sumL_subst (ρ : M.Valuation) (σ : Nat → Option Term) (A : AcuOp M.T) :
-    ∀ ts, M.sumL ρ A (substL σ ts) = M.sumL (substV ρ σ) A ts
-  | [] => rfl
-  | [t] => by simp only [substL, sumL]; rw [eval_subst ρ σ t]
-  | t :: t' :: ts => by
-    simp only [substL, sumL]
-    rw [eval_subst ρ σ t, ← sumL_subst ρ σ A (t' :: ts)]
-    rfl
 end
 
 -- A term that evaluates has all its variables defined.
@@ -199,10 +175,9 @@ theorem eval_def {ρ : M.Valuation} :
   | .acu f ts, v, h, x, hx => by
     simp only [eval] at h
     split at h
-    · next A _ =>
-      cases hs : M.sumL ρ A ts with
-      | none => simp [hs] at h
-      | some X => exact sumL_def A hs x (by simpa [occursT] using hx)
+    · cases hl : M.evalL ρ ts with
+      | none => simp [hl] at h
+      | some xs => exact evalL_def hl x (by simpa [occursT] using hx)
     · simp at h
 theorem evalL_def {ρ : M.Valuation} :
     ∀ {ts : List Term} {vs : List M.Val}, M.evalL ρ ts = some vs → ∀ x, occursTL x ts = true → (ρ x).isSome
@@ -219,26 +194,6 @@ theorem evalL_def {ρ : M.Valuation} :
         rcases hx with hx | hx
         · exact eval_def ht x hx
         · exact evalL_def hl x hx
-theorem sumL_def {ρ : M.Valuation} (A : AcuOp M.T) :
-    ∀ {ts : List Term} {X}, M.sumL ρ A ts = some X → ∀ x, occursTL x ts = true → (ρ x).isSome
-  | [], _, _, x, hx => by simp [occursTL] at hx
-  | [t], X, h, x, hx => by
-    simp only [sumL] at h
-    cases ht : M.eval ρ t with
-    | none => simp [ht] at h
-    | some v => exact eval_def ht x (by simpa [occursTL] using hx)
-  | t :: t' :: ts, X, h, x, hx => by
-    simp only [sumL] at h
-    cases ht : M.eval ρ t with
-    | none => simp [ht] at h
-    | some v =>
-      cases hs : M.sumL ρ A (t' :: ts) with
-      | none => simp [ht, hs] at h
-      | some Y =>
-        simp only [occursTL, Bool.or_eq_true] at hx
-        rcases hx with hx | hx
-        · exact eval_def ht x hx
-        · exact sumL_def A hs x (by simpa [occursTL] using hx)
 end
 
 /-! ## Laws -/
@@ -259,36 +214,38 @@ theorem allIdx_get {β : Type u} {P : Nat → β → Prop} :
     rwa [show i + 1 + j = i + (j + 1) by omega] at this
 
 theorem acu_law (hM : M.Lawful) {f : Nat} {A : AcuOp M.T} (hA : M.acu? f = some A) :
-    (∀ X, A.toBag (A.ofBag X) = X) ∧ (∀ y, A.ofBag (A.toBag y) = y) ∧ A.elem ≠ A.bag :=
+    (∀ X, A.toBag (A.ofBag X) = X) ∧ (∀ y, A.ofBag (A.toBag y) = y) ∧
+    AllL (fun o : Op M.T => ∀ a (y : M.T A.bag),
+      (⟨o.res, o.build a⟩ : Σ s, M.T s) = ⟨A.bag, y⟩ → ∃ x, A.toBag y = {x}) M.ops :=
   allL_mem hM.acu A (List.mem_of_getElem? hA)
 
 theorem contrib_bag (hM : M.Lawful) {f : Nat} {A : AcuOp M.T} (hA : M.acu? f = some A)
-    (X : ACU (M.T A.elem)) : M.contrib A ⟨A.bag, A.ofBag X⟩ = some X := by
-  obtain ⟨h1, -, h3⟩ := acu_law hM hA
-  simp [contrib, M.get?_ne (s := A.elem) (v := ⟨A.bag, A.ofBag X⟩) (Ne.symm h3), h1]
+    (X : Multiset A.Atom) : M.contrib A ⟨A.bag, A.ofBag X⟩ = some X := by
+  simp [contrib, (acu_law hM hA).1]
 
 /-! ## Bags as multisets -/
 
-/-- A summand's contribution, as a multiset. -/
-def cval (A : AcuOp M.T) (ρ : M.Valuation) (t : Term) : Option (Multiset (M.T A.elem)) :=
-  ((M.eval ρ t).bind (M.contrib A)).map ACU.toMultiset
+/-- A summand's atoms. -/
+def cval (A : AcuOp M.T) (ρ : M.Valuation) (t : Term) : Option (Multiset A.Atom) :=
+  (M.eval ρ t).bind (M.contrib A)
 
-def msum (A : AcuOp M.T) (ρ : M.Valuation) : List Term → Option (Multiset (M.T A.elem))
+def msum (A : AcuOp M.T) (ρ : M.Valuation) : List Term → Option (Multiset A.Atom)
   | [] => some 0
   | t :: ts => (cval A ρ t).bind fun a => (msum A ρ ts).map (a + ·)
 
-theorem sumL_msum (A : AcuOp M.T) (ρ : M.Valuation) :
-    ∀ ts, (M.sumL ρ A ts).map ACU.toMultiset = msum A ρ ts
-  | [] => by simp [sumL, msum]
-  | [t] => by
-    simp only [sumL, msum, cval]
-    cases (M.eval ρ t).bind (M.contrib A) <;> simp
-  | t :: t' :: ts => by
-    have ih := sumL_msum A ρ (t' :: ts)
-    rw [msum, ← ih]
-    simp only [sumL, cval]
-    cases hc : (M.eval ρ t).bind (M.contrib A) <;>
-      cases hs : M.sumL ρ A (t' :: ts) <;> simp [ACU.toMultiset_plus]
+theorem bagOf_cons (A : AcuOp M.T) (v : M.Val) (vs : List M.Val) :
+    M.bagOf A (v :: vs) = (M.contrib A v).bind fun a => (M.bagOf A vs).map (a + ·) := by
+  simp only [bagOf]
+  cases M.contrib A v <;> cases M.bagOf A vs <;> rfl
+
+/-- The summands' atoms, as `eval` adds them up. -/
+theorem bagOf_evalL (A : AcuOp M.T) (ρ : M.Valuation) :
+    ∀ ts, (M.evalL ρ ts).bind (M.bagOf A) = msum A ρ ts
+  | [] => rfl
+  | t :: ts => by
+    rw [msum, ← bagOf_evalL A ρ ts]
+    simp only [evalL, cval]
+    cases M.eval ρ t <;> cases M.evalL ρ ts <;> simp [bagOf_cons]
 
 theorem msum_append (A : AcuOp M.T) (ρ : M.Valuation) :
     ∀ ts us, msum A ρ (ts ++ us) = (msum A ρ ts).bind fun a => (msum A ρ us).map (a + ·)
@@ -310,17 +267,12 @@ theorem msum_perm (A : AcuOp M.T) (ρ : M.Valuation) {ts us : List Term} (h : ts
 theorem eval_acu_of_msum {A : AcuOp M.T} {f : Nat} (hA : M.acu? f = some A) {ρ : M.Valuation}
     {ts us : List Term} (h : msum A ρ ts = msum A ρ us) :
     M.eval ρ (.acu f ts) = M.eval ρ (.acu f us) := by
-  simp only [eval, hA]
-  rw [← sumL_msum, ← sumL_msum] at h
-  have : M.sumL ρ A ts = M.sumL ρ A us :=
-    Option.map_injective ACU.toMultiset_injective h
-  rw [this]
+  simp only [eval, hA, bagOf_evalL, h]
 
 theorem cval_acu (hM : M.Lawful) {A : AcuOp M.T} {f : Nat} (hA : M.acu? f = some A)
     (ρ : M.Valuation) (bs : List Term) : cval A ρ (.acu f bs) = msum A ρ bs := by
-  rw [← sumL_msum]
-  simp only [cval, eval, hA]
-  cases M.sumL ρ A bs <;> simp [contrib_bag hM hA]
+  simp only [cval, eval, hA, bagOf_evalL]
+  cases msum A ρ bs <;> simp [contrib_bag hM hA]
 
 theorem msum_flat (hM : M.Lawful) {A : AcuOp M.T} {f : Nat} (hA : M.acu? f = some A)
     (ρ : M.Valuation) : ∀ ts, msum A ρ (flat f ts) = msum A ρ ts
@@ -352,8 +304,7 @@ theorem perm_sort : ∀ ts, (Term.sort ts).Perm ts
 theorem eval_acu_single (hM : M.Lawful) {vs : List Nat} {ρ : M.Valuation} (hρ : M.WS vs ρ)
     {A : AcuOp M.T} {f : Nat} (hA : M.acu? f = some A) {t : Term}
     (ht : tsort M vs t = some A.bag) : M.eval ρ (.acu f [t]) = M.eval ρ t := by
-  obtain ⟨-, h2, h3⟩ := acu_law hM hA
-  simp only [eval, hA, sumL]
+  simp only [eval, hA, evalL]
   cases he : M.eval ρ t with
   | none => simp
   | some v =>
@@ -362,7 +313,7 @@ theorem eval_acu_single (hM : M.Lawful) {vs : List Nat} {ρ : M.Valuation} (hρ 
     obtain ⟨s, y⟩ := v
     simp only at hs
     subst hs
-    simp [contrib, M.get?_ne (s := A.elem) (v := ⟨A.bag, y⟩) (Ne.symm h3), h2]
+    simp [bagOf_cons, bagOf, contrib, (acu_law hM hA).2.1]
 
 theorem eval_mkAcu (hM : M.Lawful) {vs : List Nat} {ρ : M.Valuation} (hρ : M.WS vs ρ)
     (f : Nat) (ts : List Term) : M.eval ρ (mkAcu M vs f ts) = M.eval ρ (.acu f ts) := by
@@ -524,6 +475,14 @@ theorem refuteL_sound (hM : M.Lawful) {ρ : M.Valuation} :
     · exact refuteL_sound hM h xs' hxs hys
   | [], _, h, _, _, _ | _ :: _, [], h, _, _, _ => by simp [refuteL] at h
 end
+
+/-- A constructor term of a bag sort is a single atom. -/
+theorem eval_atom (hM : M.Lawful) {f : Nat} {A : AcuOp M.T} (hA : M.acu? f = some A)
+    {ρ : M.Valuation} {g : Nat} {ts : List Term} {y : M.T A.bag}
+    (h : M.eval ρ (.app g ts) = some ⟨A.bag, y⟩) : ∃ x, A.toBag y = {x} := by
+  obtain ⟨xs, -, happ⟩ := M.eval_app_some h
+  obtain ⟨o, a, ho, -, hv⟩ := M.app_eq_some happ
+  exact allL_mem (acu_law hM hA).2.2 o (List.mem_of_getElem? ho) a y hv.symm
 
 /-! ## Tuples of values -/
 

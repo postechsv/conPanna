@@ -1,10 +1,11 @@
-import conPanna.BaseTheory.ACU
+import Mathlib.Data.Multiset.AddSub
 
 /-!
 Certification by reflection (documentation/reflection-design.md): terms as data, models,
 evaluation, and the checker of UDF certificates. Definitions only; the soundness proof is
-in `Reflect/Sound.lean`. Everything here is computed by the kernel (`decide`), so the
-definitions use structural recursion and `Nat` arithmetic only.
+in `Reflect/Completeness.lean` and `Reflect/Soundness.lean`. What the checker runs is computed
+by the kernel, so it uses structural recursion and `Nat` arithmetic only; the multisets
+appear only in the semantics.
 -/
 
 namespace Reflect
@@ -122,12 +123,14 @@ structure Op (T : Nat → Type) where
   /-- The arguments of a value built by this constructor. -/
   unbuild : T res → Option (Tup T args)
 
-/-- An ACU operator: `T bag ≃ ACU (T elem)`. -/
+/-- An ACU operator on the sort `bag`: `T bag ≃ Multiset Atom`. The atoms are the values
+built by the sort's other constructors (all but the operator and its identity); a value is
+the multiset of its atoms. -/
 structure AcuOp (T : Nat → Type) where
-  elem : Nat
   bag : Nat
-  toBag : T bag → ACU (T elem)
-  ofBag : ACU (T elem) → T bag
+  Atom : Type
+  toBag : T bag → Multiset Atom
+  ofBag : Multiset Atom → T bag
 
 /-- The Lean side of a signature. Sort `s` is the type `T s`; values carry their sort. -/
 structure Model where
@@ -145,13 +148,17 @@ def AllIdx {β : Type u} (P : Nat → β → Prop) : Nat → List β → Prop
   | _, [] => True
   | i, a :: as => P i a ∧ AllIdx P (i + 1) as
 
-/-- The laws of a model, each closed by `rfl` per constructor: constructors are injective
-(`unbuild` inverts `build`) and distinct (`tag` tells them apart); ACU sorts are bags. -/
+/-- The laws of a model: constructors are injective (`unbuild` inverts `build`) and distinct
+(`tag` tells them apart); an ACU sort is the multisets of its atoms, and each constructor of
+that sort (other than the ACU operator) builds a single atom. -/
 structure Model.Lawful (M : Model) : Prop where
   unbuild : AllL (fun o : Op M.T => ∀ a, o.unbuild (o.build a) = some a) M.ops
   tag : AllIdx (fun i (o : Op M.T) => ∀ a, M.tag o.res (o.build a) = i) 0 M.ops
   acu : AllL (fun A : AcuOp M.T => (∀ X, A.toBag (A.ofBag X) = X) ∧
-    (∀ y, A.ofBag (A.toBag y) = y) ∧ A.elem ≠ A.bag) M.acus
+    (∀ y, A.ofBag (A.toBag y) = y) ∧
+    AllL (fun o : Op M.T => ∀ a (y : M.T A.bag),
+      (⟨o.res, o.build a⟩ : Σ s, M.T s) = ⟨A.bag, y⟩ → ∃ x, A.toBag y = {x}) M.ops)
+    M.acus
 
 namespace Model
 
@@ -181,33 +188,32 @@ def app (f : Nat) (vs : List M.Val) : Option M.Val :=
   | some o => (M.getTup? o.args vs).map fun a => ⟨o.res, o.build a⟩
   | none => none
 
-/-- What a summand contributes to a bag of `A`: an element, or a bag. -/
-def contrib (A : AcuOp M.T) (v : M.Val) : Option (ACU (M.T A.elem)) :=
-  match M.get? A.elem v with
-  | some e => some {e}
-  | none => (M.get? A.bag v).map A.toBag
+/-- What a summand contributes to a bag of `A`: its atoms (a summand is of the bag sort). -/
+def contrib (A : AcuOp M.T) (v : M.Val) : Option (Multiset A.Atom) :=
+  (M.get? A.bag v).map A.toBag
 
 /-! ## Evaluation -/
 
 abbrev Valuation := Nat → Option M.Val
+
+/-- The atoms of a list of summands, added up (`none` if one is not of the bag sort). -/
+def bagOf (A : AcuOp M.T) : List M.Val → Option (Multiset A.Atom)
+  | [] => some 0
+  | v :: vs => match M.contrib A v, bagOf A vs with
+    | some a, some b => some (a + b)
+    | _, _ => none
 
 mutual
 def eval (ρ : M.Valuation) : Term → Option M.Val
   | .var x => ρ x
   | .app f ts => (evalL ρ ts).bind (M.app f)
   | .acu f ts => match M.acu? f with
-    | some A => (sumL ρ A ts).map fun X => ⟨A.bag, A.ofBag X⟩
+    | some A => ((evalL ρ ts).bind (M.bagOf A)).map fun X => ⟨A.bag, A.ofBag X⟩
     | none => none
 def evalL (ρ : M.Valuation) : List Term → Option (List M.Val)
   | [] => some []
   | t :: ts => match eval ρ t, evalL ρ ts with
     | some v, some vs => some (v :: vs)
-    | _, _ => none
-def sumL (ρ : M.Valuation) (A : AcuOp M.T) : List Term → Option (ACU (M.T A.elem))
-  | [] => some ∅
-  | [t] => (eval ρ t).bind (M.contrib A)
-  | t :: t' :: ts => match (eval ρ t).bind (M.contrib A), sumL ρ A (t' :: ts) with
-    | some a, some b => some (a + b)
     | _, _ => none
 end
 

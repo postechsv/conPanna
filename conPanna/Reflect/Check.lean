@@ -302,11 +302,11 @@ def clashT (t u : Term) : Bool :=
   | some g, some h => g != h
   | _, _ => false
 
-/-- `Dio(s,t)` for the arguments `us` of the union `A`, with multiplicities `ms`: an argument of the
-element sort is non-variable (the element of a singleton). -/
-def dioOf (vs : List Nat) (A : AcuOp M.T) (us : List Term) (ms : List Int) : Dio :=
+/-- `Dio(s,t)` for the arguments `us`, with multiplicities `ms`: an argument headed by a
+constructor is non-variable (an atom of the bag). -/
+def dioOf (us : List Term) (ms : List Int) : Dio :=
   { mults := ms
-    nonVar := us.map fun t => tsort M vs t == some A.elem
+    nonVar := us.map fun t => (head? t).isSome
     clash := fun i j => clashT (nthD us i (var 0)) (nthD us j (var 0)) }
 
 /-- ACU-Solve on equation `i` of the state, at the union `f`: the premise states, one per
@@ -314,12 +314,12 @@ selection, in the order of `Dio.selections`. The certificate lists the arguments
 with their multiplicities (`mults`), which fixes their order, and each selection (`sels`):
 its elements in its own order (a permutation of the computed one; the order of the pending
 equations follows it), and its new variables. `none` if the listing is wrong, or the equation does not have the form of the rule: both
-sides of the bag sort, and every argument a singleton's element or a bag variable. -/
+sides of the bag sort, and every argument an atom (a constructor term) or a bag variable. -/
 def acuSolve (vs : List Nat) (α : List Term) (E : List Eqn) (f i : Nat) (unk : List Term)
     (mults : List Int) (sels : List (List Nat × List Nat)) : Option (List (List Term × List Eqn)) :=
   match nth E i, M.acu? f with
   | some (l, r), some A =>
-    let sh := dioOf M vs A unk mults
+    let sh := dioOf unk mults
     let B := sh.basis
     let isBagVar : Term → Bool
       | var x => vs[x]? == some A.bag
