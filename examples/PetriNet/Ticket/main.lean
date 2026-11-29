@@ -8,23 +8,23 @@ quarters and two dollars), every reachable marking is worth 300 cents.
 
 namespace Ticket
 
-open Expresso PetriNet Place
+open Expresso Marking
 
 #link net_preserves_inv
 
 /-- The paper's starting marking: four quarters and two dollars. -/
-def startP : Pattern (Marking Place) :=
+def startP : Pattern Marking :=
   [.bind fun (_ : Unit) =>
-    ⟨{quarter} + {quarter} + {quarter} + {quarter} + {dollar} + {dollar}, True⟩]
+    ⟨union (union (union (union (union quarter quarter) quarter) quarter) dollar) dollar, True⟩]
 
 theorem init_inv : subsumes startP invP := fun s h => by
   simp only [startP, invP, worthP, Pattern.holds_cons, Pattern.holds_nil, or_false,
     Patch.holds, PatchBody.holds] at h ⊢
   obtain ⟨_, rfl, -⟩ := h
-  exact ⟨_, rfl, by simp [value_plus, value_elem, price]⟩
+  exact ⟨_, rfl, by simp⟩
 
 /-- From the starting marking, every step keeps the value at 300 cents. -/
-theorem net_value {x y : Marking Place} (hx : startP.holds x) (hxy : net.steps x y) :
+theorem net_value {x y : Marking} (hx : startP.holds x) (hxy : net.steps x y) :
     invP.holds y :=
   invariant_safe init_inv net_preserves_inv.linked (fun _ h => h) hx hxy
 

@@ -1,5 +1,4 @@
 import examples.PetriNet.ReadersWriters.rule
-import conPanna.BaseTheory.Multiset
 import conPanna.Narrowing.Narrowing
 import conPanna.Unification.Tactics.maudeUnify
 import conPanna.Later
@@ -14,41 +13,41 @@ reachable marking is one of four shapes, the other processes idle.
 
 namespace ReadersWriters
 
-open Expresso Unification Narrowing Subsumption PetriNet Place
+open Expresso Unification Narrowing Subsumption Marking
 
 /-- Every process in `M` is idle (and `M` holds no token). -/
-def allIdle (M : Marking Place) : Prop := ∀ p ∈ M.toMultiset, p = .idle
+def allIdle (M : Marking) : Prop := ∀ p ∈ M.toMultiset, p = .idle
 
 /-- `tok ⊗ tok ⊗ I`: nobody reads or writes. -/
-def freeP : Patch (Marking Place) := .bind fun (I : Marking Place) => ⟨{tok} + {tok} + I, allIdle I⟩
+def freeP : Patch (Marking) := .bind fun (I : Marking) => ⟨union (union tok tok) I, allIdle I⟩
 
 /-- `reading ⊗ tok ⊗ I`: one reader. -/
-def oneReaderP : Patch (Marking Place) := .bind fun (I : Marking Place) => ⟨{reading} + {tok} + I, allIdle I⟩
+def oneReaderP : Patch (Marking) := .bind fun (I : Marking) => ⟨union (union reading tok) I, allIdle I⟩
 
 /-- `reading ⊗ reading ⊗ I`: two readers. -/
-def twoReadersP : Patch (Marking Place) := .bind fun (I : Marking Place) =>
-  ⟨{reading} + {reading} + I, allIdle I⟩
+def twoReadersP : Patch (Marking) := .bind fun (I : Marking) =>
+  ⟨union (union reading reading) I, allIdle I⟩
 
 /-- `writing ⊗ I`: one writer. -/
-def writerP : Patch (Marking Place) := .bind fun (I : Marking Place) => ⟨{writing} + I, allIdle I⟩
+def writerP : Patch (Marking) := .bind fun (I : Marking) => ⟨union writing I, allIdle I⟩
 
-def invP : Pattern (Marking Place) := [freeP, oneReaderP, twoReadersP, writerP]
+def invP : Pattern (Marking) := [freeP, oneReaderP, twoReadersP, writerP]
 
 /-! ## Domain lemmas -/
 
-theorem allIdle_plus (X Y : Marking Place) : allIdle (X + Y) ↔ allIdle X ∧ allIdle Y := by
+theorem allIdle_plus (X Y : Marking) : allIdle (union X Y) ↔ allIdle X ∧ allIdle Y := by
   simp [allIdle, or_imp, forall_and]
 
-theorem allIdle_unit : allIdle ∅ := by simp [allIdle]
-theorem allIdle_idle : allIdle {idle} := by simp [allIdle]
-theorem allIdle_reading : allIdle {reading} ↔ False := by simp [allIdle]
-theorem allIdle_writing : allIdle {writing} ↔ False := by simp [allIdle]
-theorem allIdle_tok : allIdle {tok} ↔ False := by simp [allIdle]
+theorem allIdle_unit : allIdle empty := by simp [allIdle]
+theorem allIdle_idle : allIdle idle := by simp [allIdle]
+theorem allIdle_reading : allIdle reading ↔ False := by simp [allIdle]
+theorem allIdle_writing : allIdle writing ↔ False := by simp [allIdle]
+theorem allIdle_tok : allIdle tok ↔ False := by simp [allIdle]
 
 /-- `net(invP) ⊆ invP`: every transition preserves the invariant. -/
 theorem net_preserves_inv : isOverPost net invP invP := by
   narrow net from invP
-    using [ACU.plus_unit, ACU.unit_plus, allIdle_plus, allIdle_unit, allIdle_idle,
+    using [Marking.union_unit, Marking.unit_union, allIdle_plus, allIdle_unit, allIdle_idle,
       allIdle_reading, allIdle_writing, allIdle_tok]
     as post hpost
   refine over_of_subsumes hpost.1 (subsumes_of_cover fun a ha => ?_)
