@@ -1,0 +1,105 @@
+import examples.CCS.proof
+import conPanna.Reflect.Tactic
+
+/-!
+CCS: the certification obligations of `ccs_preserves_inv`, as `#obligations` prints them.
+Completeness: the certificate narrowing stored for the claim, checked by reflection
+(`certify_comp`). Soundness: each unifier, substituted into both sides, gives terms equal
+modulo ACU, checked by reflection (`certify_sound`).
+-/
+
+set_option linter.style.longLine false
+
+open Expresso Unification Narrowing
+
+theorem CCS.ccs_preserves_inv.obligation_1 :
+    Unification.complete (Narrowing.mayFire CCS.commR CCS.freeP)
+      [Unification.Unifier.bind fun (x : CCS.Choice × CCS.Chan × CCS.Proc × CCS.Choice × CCS.Proc × CCS.Proc) =>
+          ((x.2.1, x.2.2.1, x.1, x.2.2.2.2.1, x.2.2.2.1,
+              (CCS.Proc.choice (CCS.Choice.pre (CCS.Act.out CCS.Chan.lock) CCS.Proc.nil)).par x.2.2.2.2.2),
+            ((CCS.Proc.choice ((CCS.Choice.pre (CCS.Act.inp x.2.1) x.2.2.2.2.1).plus x.2.2.2.1)).par
+                  (CCS.Proc.choice ((CCS.Choice.pre (CCS.Act.out x.2.1) x.2.2.1).plus x.1))).par
+              x.2.2.2.2.2),
+        Unification.Unifier.bind fun (x : CCS.Proc × CCS.Choice × CCS.Proc) =>
+          ((CCS.Chan.lock, CCS.Proc.nil, CCS.Choice.zero, x.2.2, x.2.1, x.1),
+            (CCS.Proc.choice ((CCS.Choice.pre (CCS.Act.inp CCS.Chan.lock) x.2.2).plus x.2.1)).par x.1)] := by
+  certify_comp
+
+theorem CCS.ccs_preserves_inv.obligation_2 :
+    Unification.sound (Narrowing.mayFire CCS.commR CCS.freeP)
+      [Unification.Unifier.bind fun (x : CCS.Choice × CCS.Chan × CCS.Proc × CCS.Choice × CCS.Proc × CCS.Proc) =>
+          ((x.2.1, x.2.2.1, x.1, x.2.2.2.2.1, x.2.2.2.1,
+              (CCS.Proc.choice (CCS.Choice.pre (CCS.Act.out CCS.Chan.lock) CCS.Proc.nil)).par x.2.2.2.2.2),
+            ((CCS.Proc.choice ((CCS.Choice.pre (CCS.Act.inp x.2.1) x.2.2.2.2.1).plus x.2.2.2.1)).par
+                  (CCS.Proc.choice ((CCS.Choice.pre (CCS.Act.out x.2.1) x.2.2.1).plus x.1))).par
+              x.2.2.2.2.2),
+        Unification.Unifier.bind fun (x : CCS.Proc × CCS.Choice × CCS.Proc) =>
+          ((CCS.Chan.lock, CCS.Proc.nil, CCS.Choice.zero, x.2.2, x.2.1, x.1),
+            (CCS.Proc.choice ((CCS.Choice.pre (CCS.Act.inp CCS.Chan.lock) x.2.2).plus x.2.1)).par x.1)] := by
+  certify_sound
+
+theorem CCS.ccs_preserves_inv.obligation_3 :
+    Unification.complete (Narrowing.mayFire CCS.commR CCS.criticalP)
+      [Unification.Unifier.bind fun (x : CCS.Choice × CCS.Chan × CCS.Proc × CCS.Choice × CCS.Proc × CCS.Proc) =>
+          ((x.2.1, x.2.2.1, x.1, x.2.2.2.2.1, x.2.2.2.1,
+              (CCS.Proc.choice
+                    (CCS.Choice.pre CCS.Act.tau
+                      (CCS.Proc.choice (CCS.Choice.pre (CCS.Act.out CCS.Chan.lock) CCS.Proc.nil)))).par
+                x.2.2.2.2.2),
+            ((CCS.Proc.choice ((CCS.Choice.pre (CCS.Act.inp x.2.1) x.2.2.2.2.1).plus x.2.2.2.1)).par
+                  (CCS.Proc.choice ((CCS.Choice.pre (CCS.Act.out x.2.1) x.2.2.1).plus x.1))).par
+              x.2.2.2.2.2)] := by
+  certify_comp
+
+theorem CCS.ccs_preserves_inv.obligation_4 :
+    Unification.sound (Narrowing.mayFire CCS.commR CCS.criticalP)
+      [Unification.Unifier.bind fun (x : CCS.Choice × CCS.Chan × CCS.Proc × CCS.Choice × CCS.Proc × CCS.Proc) =>
+          ((x.2.1, x.2.2.1, x.1, x.2.2.2.2.1, x.2.2.2.1,
+              (CCS.Proc.choice
+                    (CCS.Choice.pre CCS.Act.tau
+                      (CCS.Proc.choice (CCS.Choice.pre (CCS.Act.out CCS.Chan.lock) CCS.Proc.nil)))).par
+                x.2.2.2.2.2),
+            ((CCS.Proc.choice ((CCS.Choice.pre (CCS.Act.inp x.2.1) x.2.2.2.2.1).plus x.2.2.2.1)).par
+                  (CCS.Proc.choice ((CCS.Choice.pre (CCS.Act.out x.2.1) x.2.2.1).plus x.1))).par
+              x.2.2.2.2.2)] := by
+  certify_sound
+
+theorem CCS.ccs_preserves_inv.obligation_5 :
+    Unification.complete (Narrowing.mayFire CCS.tauR CCS.freeP)
+      [Unification.Unifier.bind fun (x : CCS.Choice × CCS.Proc × CCS.Proc) =>
+          ((x.2.1, x.1, (CCS.Proc.choice (CCS.Choice.pre (CCS.Act.out CCS.Chan.lock) CCS.Proc.nil)).par x.2.2),
+            (CCS.Proc.choice ((CCS.Choice.pre CCS.Act.tau x.2.1).plus x.1)).par x.2.2)] := by
+  certify_comp
+
+theorem CCS.ccs_preserves_inv.obligation_6 :
+    Unification.sound (Narrowing.mayFire CCS.tauR CCS.freeP)
+      [Unification.Unifier.bind fun (x : CCS.Choice × CCS.Proc × CCS.Proc) =>
+          ((x.2.1, x.1, (CCS.Proc.choice (CCS.Choice.pre (CCS.Act.out CCS.Chan.lock) CCS.Proc.nil)).par x.2.2),
+            (CCS.Proc.choice ((CCS.Choice.pre CCS.Act.tau x.2.1).plus x.1)).par x.2.2)] := by
+  certify_sound
+
+theorem CCS.ccs_preserves_inv.obligation_7 :
+    Unification.complete (Narrowing.mayFire CCS.tauR CCS.criticalP)
+      [Unification.Unifier.bind fun (x : CCS.Choice × CCS.Proc × CCS.Proc) =>
+          ((x.2.1, x.1,
+              (CCS.Proc.choice
+                    (CCS.Choice.pre CCS.Act.tau
+                      (CCS.Proc.choice (CCS.Choice.pre (CCS.Act.out CCS.Chan.lock) CCS.Proc.nil)))).par
+                x.2.2),
+            (CCS.Proc.choice ((CCS.Choice.pre CCS.Act.tau x.2.1).plus x.1)).par x.2.2),
+        Unification.Unifier.bind fun (x : CCS.Proc) =>
+          ((CCS.Proc.choice (CCS.Choice.pre (CCS.Act.out CCS.Chan.lock) CCS.Proc.nil), CCS.Choice.zero, x), x)] := by
+  certify_comp
+
+theorem CCS.ccs_preserves_inv.obligation_8 :
+    Unification.sound (Narrowing.mayFire CCS.tauR CCS.criticalP)
+      [Unification.Unifier.bind fun (x : CCS.Choice × CCS.Proc × CCS.Proc) =>
+          ((x.2.1, x.1,
+              (CCS.Proc.choice
+                    (CCS.Choice.pre CCS.Act.tau
+                      (CCS.Proc.choice (CCS.Choice.pre (CCS.Act.out CCS.Chan.lock) CCS.Proc.nil)))).par
+                x.2.2),
+            (CCS.Proc.choice ((CCS.Choice.pre CCS.Act.tau x.2.1).plus x.1)).par x.2.2),
+        Unification.Unifier.bind fun (x : CCS.Proc) =>
+          ((CCS.Proc.choice (CCS.Choice.pre (CCS.Act.out CCS.Chan.lock) CCS.Proc.nil), CCS.Choice.zero, x), x)] := by
+  certify_sound
