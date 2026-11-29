@@ -142,7 +142,10 @@ def generate (frees : Array FreeType) (acus : Array Acu) : MetaM (Array String) 
       s!"  induction a using Quot.ind\n" ++
       s!"  exact Quot.sound ({rel a.sort}.unit _)",
       s!"theorem _root_.{S}.unit_union (a : {S}) : {u} {e} a = a := by\n" ++
-      s!"  rw [{S}.union_comm, {S}.union_unit]"]
+      s!"  rw [{S}.union_comm, {S}.union_unit]",
+      s!"instance : Std.Associative {u} := ⟨{S}.union_assoc⟩",
+      s!"instance : Std.Commutative {u} := ⟨{S}.union_comm⟩",
+      s!"instance : Std.LawfulIdentity {u} {e} where\n  left_id := {S}.unit_union\n  right_id := {S}.union_unit"]
     -- atoms
     let atoms := ft.ctors.filter fun c => c.name != a.op && c.name != a.unit
     let mut atomText := s!"inductive _root_.{S}.Atom where\n"
@@ -231,6 +234,12 @@ def generate (frees : Array FreeType) (acus : Array Acu) : MetaM (Array String) 
       s!"  have h : ∃ y, {S}.toMultiset x.val = \{y} := ⟨x, {S}.toMultiset_val x⟩\n" ++
       s!"  rw [{S}.unbuildAtom, dif_pos h]\n" ++
       s!"  exact congrArg some (Multiset.singleton_inj.1 (h.choose_spec.symm.trans ({S}.toMultiset_val x)))"]
+    for c in atoms do
+      let xs := String.join ((List.range c.args.size).map (s!" {varName ·}"))
+      let bs := (List.range c.args.size).map fun j => s!"({varName j} : {c.user[j]!})"
+      cmds := cmds.push (s!"@[simp] theorem _root_.{S}.unbuildAtom_{c.name.getString!} {" ".intercalate bs} :\n" ++
+        s!"    {S}.unbuildAtom ({str (userName c.name)}{xs}) = some ({S}.Atom.{c.name.getString!}{xs}) :=\n" ++
+        s!"  {S}.unbuildAtom_val ({S}.Atom.{c.name.getString!}{xs})")
   -- 5. views of the other sorts: their constructors, read off a value
   for ft in frees do
     if acus.any (·.sort == ft.name) then continue
@@ -266,6 +275,29 @@ def generate (frees : Array FreeType) (acus : Array Acu) : MetaM (Array String) 
         s!"  {inds}rfl")
   return cmds
 
+/-! ## The registry: what the tools need to know about a generated sort -/
+
+/-- A generated sort: its free type, each constructor's lifted counterpart, and, for an ACU
+sort, the lifted operator and identity. -/
+structure Info where
+  user : Name
+  free : Name
+  ctors : Array (Name × Name)
+  acuOps : Option (Name × Name) := none
+  deriving Inhabited
+
+initialize registry : SimplePersistentEnvExtension Info (NameMap Info) ←
+  registerSimplePersistentEnvExtension {
+    addEntryFn := fun m i => m.insert i.user i
+    addImportedFn := fun as => as.foldl (fun m a => a.foldl (fun m i => m.insert i.user i) m) {} }
+
+/-- The generated sort `n`, if it is one. -/
+def info? (env : Environment) (n : Name) : Option Info := (registry.getState env).find? n
+
+/-- The generated sort whose free type is `n`, if any. -/
+def ofFree? (env : Environment) (n : Name) : Option Info :=
+  (registry.getState env).foldl (fun acc _ i => if i.free == n then some i else acc) none
+
 syntax (name := quotientModel) "#quotient_model " ident+ (" acu " (ident ident)+)? : command
 
 @[command_elab quotientModel] def elabQuotientModel : CommandElab := fun stx => do
@@ -285,5 +317,17 @@ syntax (name := quotientModel) "#quotient_model " ident+ (" acu " (ident ident)+
     match Parser.runParserCategory (← getEnv) `command c with
     | .ok s => elabCommand s
     | .error err => throwError "quotient_model: cannot parse the generated\n{c}\n{err}"
+  -- register the generated sorts
+  let infos ← liftTermElabM do
+    let names ← types.mapM fun t => realizeGlobalConstNoOverloadWithInfo t
+    let mut acus : Array (Name × Name) := #[]
+    if let some ops := ops then
+      for (o, u) in ops.zip (units.getD #[]) do
+        acus := acus.push (← realizeGlobalConstNoOverloadWithInfo o, ← realizeGlobalConstNoOverloadWithInfo u)
+    names.mapM fun n => do
+      let some (.inductInfo ii) := (← getEnv).find? n | unreachable!
+      let acuOps := acus.find? (fun (o, _) => ii.ctors.contains o) |>.map fun (o, u) => (userName o, userName u)
+      return ({ user := userName n, free := n, ctors := ii.ctors.toArray.map (fun c => (c, userName c)), acuOps } : Info)
+  for i in infos do modifyEnv (registry.addEntry · i)
 
 end QuotientModel
