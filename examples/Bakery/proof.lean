@@ -17,11 +17,12 @@ filtered unifiers; its certification claims (`laterAx`, `laterSoundAx`) are disc
 namespace Bakery
 
 open Expresso Unification Narrowing Subsumption
+open ProcSet (union single empty)
 
 
-def allIdle (PS : ProcSet) : Prop := ∀ m ∈ PS.toMultiset, m = .idle
+def allIdle (PS : ProcSet) : Prop := ∀ m ∈ modes PS, m = .idle
 
-def noCrit (PS : ProcSet) : Prop := ∀ m ∈ PS.toMultiset, ∀ t, m ≠ .crit t
+def noCrit (PS : ProcSet) : Prop := ∀ m ∈ modes PS, ∀ t, m ≠ .crit t
 
 /-- `⟨c, c, PS⟩ | allIdle(PS)` -/
 def initialP : Patch Conf := .bind fun ((c, PS) : Nat × ProcSet) =>
@@ -33,7 +34,7 @@ def waitingP : Patch Conf := .bind fun ((N, M, PS) : Nat × Nat × ProcSet) =>
 
 /-- `⟨N, M, crit(M) + PS⟩ | M < N ∧ noCrit(PS) ∧ tickets(PS) ⊆ (M, N) ∧ nodup` -/
 def criticalP : Patch Conf := .bind fun ((N, M, PS) : Nat × Nat × ProcSet) =>
-  ⟨⟨N, M, {Mode.crit M} + PS⟩,
+  ⟨⟨N, M, union (single (Mode.crit M)) PS⟩,
     M < N ∧ noCrit PS ∧ (∀ t ∈ tickets PS, M < t ∧ t < N) ∧ (tickets PS).Nodup⟩
 
 def invP : Pattern Conf := [initialP, waitingP, criticalP]
@@ -42,51 +43,51 @@ def invP : Pattern Conf := [initialP, waitingP, criticalP]
 How the predicates act on sums and single processes. Not `@[simp]`: they are passed
 explicitly where the post is simplified (later, to `narrow`). -/
 
-theorem tickets_plus (X Y : ProcSet) : tickets (X + Y) = tickets X + tickets Y := by
-  simp only [tickets, ACU.toMultiset_plus]
-  induction X.toMultiset, Y.toMultiset using Quotient.inductionOn₂ with
+theorem tickets_plus (X Y : ProcSet) : tickets (union X Y) = tickets X + tickets Y := by
+  simp only [tickets, modes_union]
+  induction modes X, modes Y using Quotient.inductionOn₂ with
   | h l₁ l₂ => simp [List.filterMap_append]
 
-theorem tickets_wait (n : Nat) : tickets {Mode.wait n} = {n} := by
-  simp only [tickets, ACU.toMultiset_elem]
+theorem tickets_wait (n : Nat) : tickets (single (Mode.wait n)) = {n} := by
+  simp only [tickets, modes_single]
   exact Multiset.filterMap_cons_some _ _ 0 rfl
 
-theorem allIdle_plus (X Y : ProcSet) : allIdle (X + Y) ↔ allIdle X ∧ allIdle Y := by
+theorem allIdle_plus (X Y : ProcSet) : allIdle (union X Y) ↔ allIdle X ∧ allIdle Y := by
   simp [allIdle, or_imp, forall_and]
 
-theorem allIdle_wait (n : Nat) : allIdle {Mode.wait n} ↔ False := by
+theorem allIdle_wait (n : Nat) : allIdle (single (Mode.wait n)) ↔ False := by
   simp [allIdle]
 
-theorem noCrit_plus (X Y : ProcSet) : noCrit (X + Y) ↔ noCrit X ∧ noCrit Y := by
+theorem noCrit_plus (X Y : ProcSet) : noCrit (union X Y) ↔ noCrit X ∧ noCrit Y := by
   simp [noCrit, or_imp, forall_and]
 
-theorem noCrit_wait (n : Nat) : noCrit {Mode.wait n} := by
+theorem noCrit_wait (n : Nat) : noCrit (single (Mode.wait n)) := by
   simp [noCrit]
 
-theorem tickets_unit : tickets ∅ = 0 := by
+theorem tickets_unit : tickets empty = 0 := by
   simp [tickets]
 
-theorem noCrit_unit : noCrit ∅ := by
+theorem noCrit_unit : noCrit empty := by
   simp [noCrit]
 
-theorem tickets_idle : tickets {Mode.idle} = 0 := by
-  simp only [tickets, ACU.toMultiset_elem]
+theorem tickets_idle : tickets (single (Mode.idle)) = 0 := by
+  simp only [tickets, modes_single]
   exact Multiset.filterMap_cons_none _ 0 rfl
 
-theorem tickets_crit (n : Nat) : tickets {Mode.crit n} = {n} := by
-  simp only [tickets, ACU.toMultiset_elem]
+theorem tickets_crit (n : Nat) : tickets (single (Mode.crit n)) = {n} := by
+  simp only [tickets, modes_single]
   exact Multiset.filterMap_cons_some _ _ 0 rfl
 
-theorem allIdle_idle : allIdle {Mode.idle} := by
+theorem allIdle_idle : allIdle (single (Mode.idle)) := by
   simp [allIdle]
 
-theorem allIdle_crit (n : Nat) : allIdle {Mode.crit n} ↔ False := by
+theorem allIdle_crit (n : Nat) : allIdle (single (Mode.crit n)) ↔ False := by
   simp [allIdle]
 
-theorem noCrit_idle : noCrit {Mode.idle} := by
+theorem noCrit_idle : noCrit (single (Mode.idle)) := by
   simp [noCrit]
 
-theorem noCrit_crit (n : Nat) : noCrit {Mode.crit n} ↔ False := by
+theorem noCrit_crit (n : Nat) : noCrit (single (Mode.crit n)) ↔ False := by
   simp [noCrit]
 
 theorem noCrit_of_allIdle {PS : ProcSet} (h : allIdle PS) : noCrit PS :=
@@ -112,7 +113,7 @@ theorem allIdle_of_noCrit {PS : ProcSet} (hnc : noCrit PS) (ht : tickets PS = 0)
 /-- `bakery(invP) ⊆ invP`: every step of the protocol preserves the invariant. -/
 theorem bakery_preserves_inv : isOverPost bakery invP invP := by
   narrow bakery from invP
-    using [ACU.plus_unit, ACU.unit_plus,                                -- the ACU theory
+    using [ProcSet.union_unit, ProcSet.unit_union,                      -- the ACU theory
       Multiset.nodup_add, Multiset.disjoint_singleton,                  -- multisets
       tickets_plus, tickets_wait, tickets_idle, tickets_crit, tickets_unit,   -- the domain
       allIdle_plus, allIdle_wait, allIdle_idle, allIdle_crit,
@@ -162,7 +163,7 @@ theorem bakery_preserves_inv : isOverPost bakery invP invP := by
     · -- N = M + 1: no ticket fits in (M, M+1), so R is all idle: initialP
       refine ⟨initialP, by simp [invP], ?_⟩
       unfold initialP
-      refine subsumes_of_match (fun x => (x.1, {Mode.idle} + x.2.2)) fun x hc => ⟨?_, ?_⟩
+      refine subsumes_of_match (fun x => (x.1, union (single (Mode.idle)) x.2.2)) fun x hc => ⟨?_, ?_⟩
       · simp [hc.2]
       · obtain ⟨⟨-, hnc, ⟨hgt, hlt⟩, -⟩, hN⟩ := hc
         have ht : tickets x.2.2 = 0 := Multiset.eq_zero_of_forall_notMem fun t h => by
@@ -171,13 +172,13 @@ theorem bakery_preserves_inv : isOverPost bakery invP invP := by
     · -- N ≠ M + 1: waitingP
       maude_match waitingP
       obtain ⟨⟨hMN, hnc, ⟨hgt, hlt⟩, hnd⟩, hN⟩ := hc
-      simp only [noCrit_plus, noCrit_idle, tickets_plus, tickets_idle, Multiset.zero_add, true_and]
+      simp only [noCrit_plus, noCrit_idle, tickets_plus, tickets_idle, Multiset.zero_add, Multiset.add_zero, true_and, and_true]
       refine ⟨by omega, hnc, fun t ht => ⟨by have := hgt t ht; omega, hlt t ht⟩, hnd⟩
 
 /-- `abortable(invP) ⊆ invP`: abort and skip preserve the invariant too. -/
 theorem abortable_preserves_inv : isOverPost abortable invP invP := by
   narrow abortable from invP
-    using [ACU.plus_unit, ACU.unit_plus,                                -- the ACU theory
+    using [ProcSet.union_unit, ProcSet.unit_union,                      -- the ACU theory
       Multiset.nodup_add, Multiset.disjoint_singleton,                  -- multisets
       tickets_plus, tickets_wait, tickets_idle, tickets_crit, tickets_unit,   -- the domain
       allIdle_plus, allIdle_wait, allIdle_idle, allIdle_crit,
@@ -192,13 +193,13 @@ theorem abortable_preserves_inv : isOverPost abortable invP invP := by
     apply subsumes_one
     maude_match waitingP
     obtain ⟨hMN, hnc, ⟨⟨-, hle⟩, -, hlt⟩, -, hnd⟩ := hc
-    simp only [noCrit_plus, noCrit_idle, tickets_plus, tickets_idle, Multiset.zero_add, true_and]
+    simp only [noCrit_plus, noCrit_idle, tickets_plus, tickets_idle, Multiset.zero_add, Multiset.add_zero, true_and, and_true]
     exact ⟨hMN, hnc, fun t ht => ⟨hle t ht, hlt t ht⟩, hnd⟩
   · -- abort: ⟨N, M, {idle} + ({crit M} + Z)⟩ | …  ⊑  criticalP
     apply subsumes_one
     maude_match criticalP
     obtain ⟨hMN, hnc, ⟨⟨-, hgt⟩, -, hlt⟩, -, hnd⟩ := hc
-    simp only [noCrit_plus, noCrit_idle, tickets_plus, tickets_idle, Multiset.zero_add, true_and]
+    simp only [noCrit_plus, noCrit_idle, tickets_plus, tickets_idle, Multiset.zero_add, Multiset.add_zero, true_and, and_true]
     exact ⟨hMN, hnc, fun t ht => ⟨hgt t ht, hlt t ht⟩, hnd⟩
   · -- skip: ⟨N, M+1, R⟩ | …, nobody holds M, so the tickets lie in [M+1, N)
     unfold abortable_preserves_inv.post_3

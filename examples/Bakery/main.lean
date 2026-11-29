@@ -21,13 +21,14 @@ theorem bakery_abort_preserves_inv : isOverPost (bakery ++ abortable) invP invP 
 `invP` contains the initial states and lies in `mutexP`; so does every reachable state. -/
 
 open Expresso
+open ProcSet (union single empty)
 
 def Mode.isCrit : Mode → Bool
   | .crit _ => true
   | _ => false
 
 /-- The number of critical processes. -/
-def crits (PS : ProcSet) : Nat := PS.toMultiset.countP (·.isCrit)
+def crits (PS : ProcSet) : Nat := (modes PS).countP (·.isCrit)
 
 /-- At most one process is critical. -/
 def mutexP : Pattern Conf := [.bind fun (s : Conf) => ⟨s, crits s.procs ≤ 1⟩]
@@ -38,11 +39,11 @@ theorem crits_noCrit {PS : ProcSet} (h : noCrit PS) : crits PS = 0 :=
     | crit t => exact absurd rfl (h _ hm t)
     | _ => simp [Mode.isCrit]
 
-theorem crits_plus (X Y : ProcSet) : crits (X + Y) = crits X + crits Y := by
+theorem crits_plus (X Y : ProcSet) : crits (union X Y) = crits X + crits Y := by
   simp [crits, Multiset.countP_add]
 
-theorem crits_crit (n : Nat) : crits {Mode.crit n} = 1 := by
-  rw [crits, ACU.toMultiset_elem, ← Multiset.cons_zero, Multiset.countP_cons]; simp [Mode.isCrit]
+theorem crits_crit (n : Nat) : crits (single (Mode.crit n)) = 1 := by
+  simp [crits, Mode.isCrit]; rfl
 
 theorem init_inv : subsumes [initialP] invP := fun s h => by
   simp only [invP, Pattern.holds_cons, Pattern.holds_nil, or_false] at h ⊢
