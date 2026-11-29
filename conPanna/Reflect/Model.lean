@@ -140,7 +140,8 @@ def mkTbl (st : Dumper.State) : MetaM Tbl := do
 def auxDef (text : String) (ty : Expr) (base : Option Name := none) (suffix : String := "") :
     TermElabM Expr := do
   let stx ← IO.ofExcept (Parser.runParserCategory (← getEnv) `term text)
-  let e ← Term.elabTermEnsuringType stx ty
+  -- the text's positions are not the user's file's: place it at the current command
+  let e ← Term.elabTermEnsuringType (QuotientModel.atRef (← getRef) stx) ty
   Term.synthesizeSyntheticMVarsNoPostponing
   let e ← instantiateMVars e
   if e.hasMVar then throwError "reflect: could not elaborate{indentExpr e}"
@@ -216,7 +217,7 @@ def mkModel (t : Tbl) (base : Option Name := none) : TermElabM Tbl := do
   let lawText := s!"⟨{allL unbuildLaws}, {allL tagLaws}, {allL acuLaws}⟩"
   let lawTy ← mkAppM ``Reflect.Model.Lawful #[model]
   let stx ← IO.ofExcept (Parser.runParserCategory (← getEnv) `term lawText)
-  let pf ← Term.elabTermEnsuringType stx lawTy
+  let pf ← Term.elabTermEnsuringType (QuotientModel.atRef (← getRef) stx) lawTy
   Term.synthesizeSyntheticMVarsNoPostponing
   let pf ← instantiateMVars pf
   let lname ← match base with

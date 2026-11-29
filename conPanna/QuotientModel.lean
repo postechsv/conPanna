@@ -21,7 +21,9 @@ closed under all constructors:
   the atoms `Ns.S.Atom` (one case per constructor other than the operator and its
   identity); the multiset view `Ns.S.toMultiset : Ns.S → Multiset Ns.S.Atom` with its
   inverse `Ns.S.ofMultiset`, the bridge lemmas `toMultiset_<c>` and `Ns.S.ext_iff`;
-* `Ns.X.c_inj`: injectivity of each constructor that is not an ACU operator or identity.
+* for a sort without an ACU operator: its view `Ns.X.View` and `Ns.X.toView`, for the tools.
+
+The command prints what it generated, for the user to use in rules and proofs.
 -/
 
 namespace QuotientModel
@@ -298,6 +300,34 @@ def info? (env : Environment) (n : Name) : Option Info := (registry.getState env
 def ofFree? (env : Environment) (n : Name) : Option Info :=
   (registry.getState env).foldl (fun acc _ i => if i.free == n then some i else acc) none
 
+/-- Generated syntax is parsed from text, so its positions are offsets into that text, not into
+the user's file. Give every node the command's position, as synthetic (not original) source:
+the editor then shows no tokens, hovers or highlighting at stray places of the file. -/
+partial def atRef (ref : Syntax) : Syntax → Syntax
+  | .node _ k args => .node (SourceInfo.fromRef ref) k (args.map (atRef ref))
+  | .atom _ v => .atom (SourceInfo.fromRef ref) v
+  | .ident _ r v p => .ident (SourceInfo.fromRef ref) r v p
+  | .missing => .missing
+
+/-- What the user needs to know about a generated sort. -/
+def summary (i : Info) : MessageData :=
+  let c (n : Name) : MessageData := .ofConstName n
+  let ctors := MessageData.joinSep (i.ctors.toList.map fun (_, u) => c u) ", "
+  let head := m!"{c i.user}: the quotient of {c i.free}"
+  match i.acuOps with
+  | none => m!"{head}\n  constructors: {ctors}"
+  | some (op, unit) =>
+    let s := i.user
+    let atoms := i.ctors.toList.filterMap fun (_, u) =>
+      if u == op || u == unit then none else some (c u)
+    m!"{head}, {c op} associative and commutative with identity {c unit}" ++
+    m!"\n  constructors: {ctors}" ++
+    m!"\n  laws: {c (s ++ `union_assoc)}, {c (s ++ `union_comm)}, {c (s ++ `union_unit)}, " ++
+    m!"{c (s ++ `unit_union)} (`ac_rfl` proves equalities modulo ACU)" ++
+    m!"\n  atoms: {c (s ++ `Atom)}, one case per {MessageData.joinSep atoms ", "}" ++
+    m!"\n  multiset view: {c (s ++ `toMultiset)}, {c (s ++ `ofMultiset)}, {c (s ++ `ext_iff)}" ++
+    m!"; simp lemmas `toMultiset_<constructor>`"
+
 syntax (name := quotientModel) "#quotient_model " ident+ (" acu " (ident ident)+)? : command
 
 @[command_elab quotientModel] def elabQuotientModel : CommandElab := fun stx => do
@@ -315,7 +345,7 @@ syntax (name := quotientModel) "#quotient_model " ident+ (" acu " (ident ident)+
     generate frees acus
   for c in cmds do
     match Parser.runParserCategory (← getEnv) `command c with
-    | .ok s => elabCommand s
+    | .ok s => elabCommand (atRef stx s)
     | .error err => throwError "quotient_model: cannot parse the generated\n{c}\n{err}"
   -- register the generated sorts
   let infos ← liftTermElabM do
@@ -329,5 +359,6 @@ syntax (name := quotientModel) "#quotient_model " ident+ (" acu " (ident ident)+
       let acuOps := acus.find? (fun (o, _) => ii.ctors.contains o) |>.map fun (o, u) => (userName o, userName u)
       return ({ user := userName n, free := n, ctors := ii.ctors.toArray.map (fun c => (c, userName c)), acuOps } : Info)
   for i in infos do modifyEnv (registry.addEntry · i)
+  logInfo (MessageData.joinSep (infos.toList.map summary) "\n")
 
 end QuotientModel
