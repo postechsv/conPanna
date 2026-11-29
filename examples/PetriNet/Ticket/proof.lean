@@ -15,7 +15,7 @@ stated for the paper's starting marking, four quarters and two dollars: 300 cent
 
 namespace Ticket
 
-open Expresso Unification Narrowing Subsumption Marking
+open Expresso Unification Narrowing Subsumption PetriNet Marking
 
 /-- The value of a token, in cents. -/
 def price : Marking.Atom → Nat
@@ -24,16 +24,13 @@ def price : Marking.Atom → Nat
   | .t1 => 50
   | .t2 => 75
 
-/-- The value of a marking: its tokens' prices, added up. -/
-def value (M : Marking) : Nat := (M.toMultiset.map price).sum
+/-- The value of a marking: the weight of its tokens by price (a P-invariant). -/
+abbrev value : Marking → Nat := weight price
 
-@[simp] theorem value_union (X Y : Marking) : value (union X Y) = value X + value Y := by
-  simp [value]
-
-@[simp] theorem value_dollar : value dollar = 100 := by simp [value, price]
-@[simp] theorem value_quarter : value quarter = 25 := by simp [value, price]
-@[simp] theorem value_t1 : value t1 = 50 := by simp [value, price]
-@[simp] theorem value_t2 : value t2 = 75 := by simp [value, price]
+@[simp] theorem value_dollar : value dollar = 100 := rfl
+@[simp] theorem value_quarter : value quarter = 25 := rfl
+@[simp] theorem value_t1 : value t1 = 50 := rfl
+@[simp] theorem value_t2 : value t2 = 75 := rfl
 
 /-- The markings worth 300 cents, the value of the paper's starting marking. -/
 def worthP : Patch Marking := .bind fun (M : Marking) => ⟨M, value M = 300⟩

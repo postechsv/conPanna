@@ -1,4 +1,5 @@
 import conPanna.Dumper
+import examples.PetriNet.Net
 
 /-!
 The subway ticket machine of Meseguer, "Conditional rewriting logic as a unified model of
@@ -7,6 +8,7 @@ quarters (`q`) buy a ticket `t1` (50¢) or a longer-distance ticket `t2` (75¢).
 
 As in the paper, the places are constants of the marking sort, and `union` (the paper's `@`)
 is ACU with identity `empty`; `#quotient_model` generates the quotient.
+The `MarkingSort` instance makes it the marking sort of a Petri net (`../Net.lean`).
 -/
 
 namespace Ticket
@@ -22,5 +24,10 @@ inductive Marking where
 end Free
 
 #quotient_model Free.Marking acu Free.Marking.union Free.Marking.empty
+
+open PetriNet Marking in
+/-- The markings of the machine are a Petri net's: their atoms are the places. -/
+instance : MarkingSort Marking union empty :=
+  ⟨Marking.Atom, toMultiset, toMultiset_union, toMultiset_empty⟩
 
 end Ticket

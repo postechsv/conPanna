@@ -1,5 +1,4 @@
 import examples.PetriNet.ReadersWriters.ctor
-import conPanna.core
 
 /-!
 Readers-writers: the net, as data. In the comments, `(p)` is a place, `|t|` a transition,
@@ -10,11 +9,7 @@ is an arc of weight 2. A transition consuming `pre` and producing `post` is the 
 
 namespace ReadersWriters
 
-open Expresso Marking
-
-/-- The transition consuming `pre` and producing `post`. -/
-abbrev transition (pre post : Marking) : Rule Marking :=
-  .bind fun (R : Marking) => { lhs := union pre R, rhs := union post R }
+open Expresso PetriNet Marking
 
 /-- `(idle), (tok) ──▶ |startRead| ──▶ (reading)`: start reading, taking one token. -/
 def startRead := transition (union idle tok) reading

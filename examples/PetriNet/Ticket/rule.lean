@@ -1,5 +1,4 @@
 import examples.PetriNet.Ticket.ctor
-import conPanna.core
 
 /-!
 The ticket machine: the transitions of Fig. 7, each with the paper's Maude rule
@@ -10,11 +9,7 @@ produces `post`: the rule `pre @ R ⇒ post @ R`, where `R` is the rest of the m
 
 namespace Ticket
 
-open Expresso Marking
-
-/-- The transition consuming `pre` and producing `post`. -/
-abbrev transition (pre post : Marking) : Rule Marking :=
-  .bind fun (R : Marking) => { lhs := union pre R, rhs := union post R }
+open Expresso PetriNet Marking
 
 /-- `rl b-t1 : $ => t1 @ q @ q` · `(dollar) ──▶ |b-t1| ──▶ (t1), 2·(quarter)`:
 a ticket t1 for a dollar, two quarters back. -/
