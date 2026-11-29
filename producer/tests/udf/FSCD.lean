@@ -17,7 +17,8 @@ inductive Bag where
   | union (X Y : Bag)
 end Free
 
-#quotient_model Free.Bag acu Free.Bag.union Free.Bag.empty
+attribute [assoc, comm, id Free.Bag.empty] Free.Bag.union
+#quotient_model
 
 open Elem Bag
 

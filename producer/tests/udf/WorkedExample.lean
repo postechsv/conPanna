@@ -16,7 +16,8 @@ inductive Fruits where
   | addF (X Y : Fruits)
 end Free
 
-#quotient_model Free.Fruits acu Free.Fruits.addF Free.Fruits.noFruit
+attribute [assoc, comm, id Free.Fruits.noFruit] Free.Fruits.addF
+#quotient_model
 
 inductive Basket where
   | f (x : Fruits)
@@ -28,7 +29,8 @@ inductive Baskets where
   | addB (X Y : Baskets)
 end Free
 
-#quotient_model Free.Baskets acu Free.Baskets.addB Free.Baskets.noBasket
+attribute [assoc, comm, id Free.Baskets.noBasket] Free.Baskets.addB
+#quotient_model
 
 open Fruit Basket Fruits Baskets
 

@@ -21,7 +21,8 @@ inductive ProcSet where
   | union (P Q : ProcSet)
 end Free
 
-#quotient_model Free.ProcSet acu Free.ProcSet.union Free.ProcSet.empty
+attribute [assoc, comm, id Free.ProcSet.empty] Free.ProcSet.union
+#quotient_model
 
 structure Conf where
   next : Nat

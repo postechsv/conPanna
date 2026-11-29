@@ -87,7 +87,7 @@ partial def sortOf (t : Expr) : M String := do
   if let some i := QuotientModel.info? env c <|> QuotientModel.ofFree? env c then
     let s ← sortName i.user
     if !(← get).sorts.any (·.name == s) then
-      let bag ← match i.acuOps with
+      let bag ← match i.acu with
         | some (o, u) => pure (some (last o, last u))
         | none => pure none
       modify fun st => { st with todo := st.todo.push i.free }
@@ -134,7 +134,7 @@ def ctorsOf (c : Name) : M Unit := do
     let lean := match qi with
       | some i => (i.ctors.find? (·.1 == k)).map (·.2.toString) |>.getD k.toString
       | none => k.toString
-    let (attrs, bag) := match qi.bind (·.acuOps) with
+    let (attrs, bag) := match qi.bind (·.acu) with
       | some (o, u) =>
         if lean == o.toString then (s!"ctor assoc comm id: {last u}", true)
         else ("ctor", lean == u.toString)

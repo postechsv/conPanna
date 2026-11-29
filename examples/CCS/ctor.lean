@@ -35,7 +35,8 @@ inductive Choice where
 end
 end Free
 
-#quotient_model Free.Proc Free.Choice
-  acu Free.Proc.par Free.Proc.nil Free.Choice.plus Free.Choice.zero
+attribute [assoc, comm, id Free.Proc.nil] Free.Proc.par
+attribute [assoc, comm, id Free.Choice.zero] Free.Choice.plus
+#quotient_model
 
 end CCS

@@ -20,7 +20,8 @@ inductive Marking where
   | union (M N : Marking)
 end Free
 
-#quotient_model Free.Marking acu Free.Marking.union Free.Marking.empty
+attribute [assoc, comm, id Free.Marking.empty] Free.Marking.union
+#quotient_model
 
 open PetriNet Marking in
 /-- The markings of readers-writers are a Petri net's: their atoms are the places. -/

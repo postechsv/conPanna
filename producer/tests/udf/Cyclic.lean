@@ -18,7 +18,8 @@ inductive Forest where
 end
 end Free
 
-#quotient_model Free.Tree Free.Forest acu Free.Forest.union Free.Forest.empty
+attribute [assoc, comm, id Free.Forest.empty] Free.Forest.union
+#quotient_model
 
 open Tree Forest
 

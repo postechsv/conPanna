@@ -5,15 +5,19 @@ import Mathlib.Data.Multiset.Fold
 # Quotient models of signatures with ACU operators
 
 The user declares, Maude-style, the sorts that need equations as free inductive types in a
-`Free` namespace (mutual if they are cyclic): an ACU operator is an ordinary constructor.
+`Free` namespace (mutual if they are cyclic): an operator with laws is an ordinary
+constructor. Its laws are attributes, as Maude's `[assoc comm id: empty]`, one line per
+operator; `#quotient_model` then generates the quotients of everything declared so far:
 
 ```
-#quotient_model Ns.Free.Tree Ns.Free.Forest acu Ns.Free.Forest.union Ns.Free.Forest.empty
+attribute [assoc, comm, id Ns.Free.Forest.empty] Ns.Free.Forest.union
+#quotient_model
 ```
 
-generates, for each free type `Ns.Free.X`, the type `Ns.X` of its values modulo the ACU
-axioms of the listed operators (`union` associative, commutative, with identity `empty`),
-closed under all constructors:
+The sorts are the mutual blocks of the annotated operators (here `Ns.Free.Tree` and
+`Ns.Free.Forest`, if they are mutual). For each, `Ns.Free.X`, it generates the type `Ns.X` of
+its values modulo the declared laws, closed under all constructors. Supported: `assoc`,
+`comm` and `id` together, one such operator per sort.
 
 * `Ns.X.Rel`: the generating relation; `Ns.X`: the quotient;
 * `Ns.X.c`: each constructor `Ns.Free.X.c`, lifted to the quotient;
@@ -285,7 +289,7 @@ structure Info where
   user : Name
   free : Name
   ctors : Array (Name × Name)
-  acuOps : Option (Name × Name) := none
+  acu : Option (Name × Name) := none
   deriving Inhabited
 
 initialize registry : SimplePersistentEnvExtension Info (NameMap Info) ←
@@ -314,7 +318,7 @@ def summary (i : Info) : MessageData :=
   let c (n : Name) : MessageData := .ofConstName n
   let ctors := MessageData.joinSep (i.ctors.toList.map fun (_, u) => c u) ", "
   let head := m!"{c i.user}: the quotient of {c i.free}"
-  match i.acuOps with
+  match i.acu with
   | none => m!"{head}\n  constructors: {ctors}"
   | some (op, unit) =>
     let s := i.user
@@ -328,37 +332,109 @@ def summary (i : Info) : MessageData :=
     m!"\n  multiset view: {c (s ++ `toMultiset)}, {c (s ++ `ofMultiset)}, {c (s ++ `ext_iff)}" ++
     m!"; simp lemmas `toMultiset_<constructor>`"
 
-syntax (name := quotientModel) "#quotient_model " ident+ (" acu " (ident ident)+)? : command
+/-! ## Declaring the laws: `attribute [assoc, comm, id e] op`, then `#quotient_model` -/
+
+/-- The laws declared for an operator (a constructor of a free type), not yet generated. -/
+structure Laws where
+  op : Name
+  assoc : Bool := false
+  comm : Bool := false
+  id : Option Name := none
+  deriving Inhabited
+
+/-- The operators annotated in this file whose quotient is not generated yet. -/
+initialize pending : EnvExtension (Array Laws) ← registerEnvExtension (pure #[])
+
+/-- The inductive type of constructor `c`, which must not be generated already. -/
+def sortOfOp (c : Name) : CoreM Name := do
+  let some (.ctorInfo ci) := (← getEnv).find? c | throwError "{c} is not a constructor"
+  if (ofFree? (← getEnv) ci.induct).isSome then
+    throwError "{c}: the quotient of {ci.induct} is already generated"
+  return ci.induct
+
+/-- Record a law of operator `c`. -/
+def declare (c : Name) (f : Laws → Laws) : CoreM Unit := do
+  let s ← sortOfOp c
+  -- an operator with laws combines two terms of its sort: `S → S → S`
+  let some (.ctorInfo ci) := (← getEnv).find? c | unreachable!
+  let binary ← MetaM.run' <| forallTelescope ci.type fun xs r => do
+    let ok ← xs.allM fun x => return (← inferType x).isConstOf s
+    return xs.size == 2 && ok && r.isConstOf s
+  unless binary do throwError "{c}: an operator with laws must have type {s} → {s} → {s}"
+  modifyEnv fun env => pending.modifyState env fun ps =>
+    match ps.findIdx? (·.op == c) with
+    | some i => ps.modify i f
+    | none => ps.push (f { op := c })
+
+/-- The argument of an attribute `attr arg`, if any. -/
+def attrArg? (stx : Syntax) : Option Syntax := stx[1].getOptional?
+
+initialize
+  registerBuiltinAttribute {
+    name := `assoc
+    descr := "the operator (a constructor of a free type) is associative; see `#quotient_model`"
+    add := fun c stx _ => do
+      if (attrArg? stx).isSome then throwError "assoc takes no argument"
+      declare c fun l => { l with assoc := true } }
+  registerBuiltinAttribute {
+    name := `comm
+    descr := "the operator (a constructor of a free type) is commutative; see `#quotient_model`"
+    add := fun c stx _ => do
+      if (attrArg? stx).isSome then throwError "comm takes no argument"
+      declare c fun l => { l with comm := true } }
+  registerBuiltinAttribute {
+    name := `id
+    descr := "`id e`: the operator (a constructor of a free type) has identity `e`, a constant \
+      of its sort; see `#quotient_model`"
+    add := fun c stx _ => do
+      let some arg := attrArg? stx | throwError "id needs the identity: `id e`"
+      unless arg.isIdent do throwError "id: the identity must be a constant"
+      let e ← realizeGlobalConstNoOverloadWithInfo arg
+      let s ← sortOfOp c
+      let some (.ctorInfo ei) := (← getEnv).find? e | throwError "id: {e} is not a constructor"
+      unless ei.induct == s && ei.numFields == 0 do
+        throwError "id: {e} must be a constant constructor of {s}"
+      declare c fun l => { l with id := some e } }
+
+/-- `#quotient_model`: generate the quotients for the laws declared so far in this file. The
+sorts are the mutual blocks of the annotated operators. -/
+syntax (name := quotientModel) "#quotient_model" : command
 
 @[command_elab quotientModel] def elabQuotientModel : CommandElab := fun stx => do
-  let `(#quotient_model $types* $[acu $[$ops $units]*]?) := stx | throwUnsupportedSyntax
+  let ps := pending.getState (← getEnv)
+  if ps.isEmpty then
+    throwError "quotient_model: no laws declared; annotate operators first, as in \
+      `attribute [assoc, comm, id e] op`"
+  -- the supported combination, and one operator per sort
+  let mut acus : Array Acu := #[]
+  for p in ps do
+    let some e := p.id | throwError "quotient_model: {p.op}: only assoc + comm + id is supported"
+    unless p.assoc && p.comm do
+      throwError "quotient_model: {p.op}: only assoc + comm + id is supported"
+    let s ← liftCoreM (sortOfOp p.op)
+    if let some q := acus.find? (·.sort == s) then
+      throwError "quotient_model: {s} has two operators with laws, {q.op} and {p.op}"
+    acus := acus.push { op := p.op, unit := e, sort := s }
+  -- the sorts: the mutual blocks of the operators
+  let mut names : Array Name := #[]
+  for a in acus do
+    let some (.inductInfo ii) := (← getEnv).find? a.sort | unreachable!
+    for n in ii.all do
+      unless names.contains n do names := names.push n
   let cmds ← liftTermElabM do
-    let names ← types.mapM fun t => realizeGlobalConstNoOverloadWithInfo t
     let frees ← names.mapM fun n => (readFree names n : MetaM FreeType)
-    let mut acus : Array Acu := #[]
-    if let some ops := ops then
-      for (o, u) in ops.zip (units.getD #[]) do
-        let on ← realizeGlobalConstNoOverloadWithInfo o
-        let un ← realizeGlobalConstNoOverloadWithInfo u
-        let some (.ctorInfo ci) := (← getEnv).find? on | throwError "quotient_model: {on} is not a constructor"
-        acus := acus.push { op := on, unit := un, sort := ci.induct }
     generate frees acus
   for c in cmds do
     match Parser.runParserCategory (← getEnv) `command c with
     | .ok s => elabCommand (atRef stx s)
     | .error err => throwError "quotient_model: cannot parse the generated\n{c}\n{err}"
   -- register the generated sorts
-  let infos ← liftTermElabM do
-    let names ← types.mapM fun t => realizeGlobalConstNoOverloadWithInfo t
-    let mut acus : Array (Name × Name) := #[]
-    if let some ops := ops then
-      for (o, u) in ops.zip (units.getD #[]) do
-        acus := acus.push (← realizeGlobalConstNoOverloadWithInfo o, ← realizeGlobalConstNoOverloadWithInfo u)
-    names.mapM fun n => do
-      let some (.inductInfo ii) := (← getEnv).find? n | unreachable!
-      let acuOps := acus.find? (fun (o, _) => ii.ctors.contains o) |>.map fun (o, u) => (userName o, userName u)
-      return ({ user := userName n, free := n, ctors := ii.ctors.toArray.map (fun c => (c, userName c)), acuOps } : Info)
+  let infos ← names.mapM fun n => do
+    let some (.inductInfo ii) := (← getEnv).find? n | unreachable!
+    let acu := acus.find? (·.sort == n) |>.map fun a => (userName a.op, userName a.unit)
+    return ({ user := userName n, free := n, ctors := ii.ctors.toArray.map (fun c => (c, userName c)), acu } : Info)
   for i in infos do modifyEnv (registry.addEntry · i)
+  modifyEnv fun env => pending.setState env #[]
   logInfo (MessageData.joinSep (infos.toList.map summary) "\n")
 
 end QuotientModel

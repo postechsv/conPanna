@@ -20,6 +20,7 @@ inductive Solution where
   | union (S T : Solution)
 end Free
 
-#quotient_model Free.Solution acu Free.Solution.union Free.Solution.empty
+attribute [assoc, comm, id Free.Solution.empty] Free.Solution.union
+#quotient_model
 
 end Cham
