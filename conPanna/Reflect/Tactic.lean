@@ -53,15 +53,8 @@ partial def mirror (t : Tbl) (names : FVarId → Option Nat) (e : Expr) : MetaM 
     return tvar n
   let s ← sortOfType t.st (← inferType e)
   let some si := t.sortIdx[s]? | throwError "reflect: unknown sort {s}"
+  let _ := si
   match (← sortInfo t.st s).kind with
-  | .acu _ =>
-    let some f := t.acuOfSort[si]? | throwError "reflect: {s}"
-    if e.isAppOfArity ``HAdd.hAdd 6 || e.isAppOfArity ``ACU.plus 3 then
-      return ← tacu f [← go e.appFn!.appArg!, ← go e.appArg!]
-    if e.isAppOfArity ``Singleton.singleton 4 || e.isAppOfArity ``ACU.elem 2 then
-      return ← tacu f [← go e.appArg!]
-    if e.isAppOfArity ``EmptyCollection.emptyCollection 2 || e.isAppOfArity ``ACU.unit 1 then
-      return ← tacu f []
   | .nat =>
     let z := t.opIdx["0"]!
     let sc := t.opIdx["s_"]!
@@ -77,8 +70,12 @@ partial def mirror (t : Tbl) (names : FVarId → Option Nat) (e : Expr) : MetaM 
   | .bool =>
     if e.isConstOf ``Bool.true then return ← tapp t.opIdx["true"]! []
     if e.isConstOf ``Bool.false then return ← tapp t.opIdx["false"]! []
-  | .ind _ =>
+  | .ind _ | .quot .. =>
     if let some c := e.getAppFn.constName? then
+      -- an ACU operator or identity of a generated sort
+      if let some (f, isUnion) := t.acuOf[c]? then
+        if isUnion then return ← tacu f [← go e.appFn!.appArg!, ← go e.appArg!]
+        return ← tacu f []
       if let some i := t.ctorOf[c]? then
         return ← tapp i (← e.getAppArgs.toList.mapM go)
   let e' ← whnfR e
@@ -94,27 +91,15 @@ partial def shp (t : Tbl) : Shape → MetaM Expr
 
 /-! ## The certificate -/
 
-/-- A UDF term as data; `expect` is the sort expected at its position (a lone element
-where a bag is expected becomes a singleton). -/
-partial def udfTerm (t : Tbl) (vidx : String → MetaM (Nat × Nat)) (expect : Option Nat) :
-    UdfFormat.T → MetaM Expr
-  | .var n => do
-    let (i, s) ← vidx n
-    wrap s (tvar i)
+/-- A UDF term as data. -/
+partial def udfTerm (t : Tbl) (vidx : String → MetaM (Nat × Nat)) : UdfFormat.T → MetaM Expr
+  | .var n => do return tvar (← vidx n).1
   | .app op args => do
     if let some (f, isUnion) := t.acuName[op]? then
-      let r ← if isUnion then tacu f (← args.toList.mapM (udfTerm t vidx none)) else tacu f []
-      return r
+      if isUnion then return ← tacu f (← args.toList.mapM (udfTerm t vidx))
+      return ← tacu f []
     let some i := t.opIdx[op]? | throwError "reflect: unknown operator {op}"
-    let o := t.ops[i]!
-    let r ← tapp i (← (args.toList.zip o.args.toList).mapM fun (a, s) => udfTerm t vidx (some s) a)
-    wrap o.res r
-where
-  wrap (s : Nat) (r : Expr) : MetaM Expr := do
-    if let some e := expect then
-      if let some f := t.acuOfSort[e]? then
-        if t.acus[f]!.2 == s then return ← tacu f [r]
-    return r
+    tapp i (← args.toList.mapM (udfTerm t vidx))
 
 def intE (n : Int) : Expr :=
   if n ≥ 0 then mkApp (mkConst ``Int.ofNat) (nat n.toNat)
@@ -144,7 +129,7 @@ def steps (t : Tbl) (udf : Udf) (ids ans : Array String) (vars : Std.HashMap Str
   let sid (n : String) : MetaM Nat := do
     let some i := ids.findIdx? (· == n) | throwError "reflect: unknown step {n}"
     return i
-  let term (e : Option Nat) (x : Sx) : MetaM Expr := udfTerm t vidx e (udf.sig.term x)
+  let term (x : Sx) : MetaM Expr := udfTerm t vidx (udf.sig.term x)
   ids.toList.mapM fun id => do
     let some st := udf.steps[id]? | throwError "reflect: no step {id}"
     let a := st.args
@@ -168,7 +153,7 @@ def steps (t : Tbl) (udf : Udf) (ids ans : Array String) (vars : Std.HashMap Str
       for j in [0:bs.size] do
         let some p := w.find? (·.items[0]!.atom! == s!"#{j + 1}")
           | throwError "reflect: no witness for #{j + 1}"
-        ws := ws.push (← term (some bs[j]!) p.items[1]!)
+        ws := ws.push (← term p.items[1]!)
       return mkApp2 (C `cover) (nat ai) (← list termTy ws.toList)
     | "acu-solve" =>
       let some (f, _) := t.acuName[(kw a ":op").get!.atom!]? | throwError "reflect: unknown ACU operator"
@@ -177,7 +162,7 @@ def steps (t : Tbl) (udf : Udf) (ids ans : Array String) (vars : Std.HashMap Str
       -- summands (an alien may hold ACU subterms, which the producer orders its own way)
       let args := (kw a ":unknowns").get!.items.toList
       let unk ← args.mapM fun x => do
-        return mkAppN (mkConst ``Reflect.norm) #[t.model, sortsE, ← term none x]
+        return mkAppN (mkConst ``Reflect.norm) #[t.model, sortsE, ← term x]
       -- the multiplicities (checked by the checker) and, from them, the checker's order of
       -- the selections: a hint only, as the checker computes the selections itself
       let rows := (kw a ":rows").get!.items

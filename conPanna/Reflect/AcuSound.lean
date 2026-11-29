@@ -401,7 +401,8 @@ theorem acu_sound (hM : M.Lawful) {vs : List Nat} {ρ : M.Valuation} {α : List 
       simp only at hw
       subst hw
       simp only [hρx, Option.bind_some, contrib, get?_mk, Option.map_some, Option.some.injEq] at hcx
-      simp only [eval, hA, bagOf_evalL, hsum, Option.map_some, ← hcx, law2]
+      rw [eval_acu hM hA, hsum]
+      simp [← hcx, law2]
   -- the state, read through `θ` and normalized, keeps its values
   have hkeep : ∀ t, (∀ z ∈ fresh, occursT z t = false) →
       M.eval ρ' (norm M vs (subst (theta f us sh.nonVar sh.basis S' fresh) t)) = M.eval ρ t := by

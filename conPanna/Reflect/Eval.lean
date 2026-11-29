@@ -113,7 +113,7 @@ theorem tsort_eval {vs : List Nat} {ρ : M.Valuation} (hρ : M.WS vs ρ) :
     simp only [eval] at h
     split at h
     · next A hA =>
-      cases hs : (M.evalL ρ ts).bind (M.bagOf A) with
+      cases hs : (M.evalL ρ ts).bind (M.foldOf A) with
       | none => simp [hs] at h
       | some X => simp only [hs, Option.map_some, Option.some.injEq] at h; subst h; simp [tsort, hA]
     · simp at h
@@ -215,6 +215,7 @@ theorem allIdx_get {β : Type u} {P : Nat → β → Prop} :
 
 theorem acu_law (hM : M.Lawful) {f : Nat} {A : AcuOp M.T} (hA : M.acu? f = some A) :
     (∀ X, A.toBag (A.ofBag X) = X) ∧ (∀ y, A.ofBag (A.toBag y) = y) ∧
+    (∀ x y, A.toBag (A.plus x y) = A.toBag x + A.toBag y) ∧ A.toBag A.zero = 0 ∧
     AllL (fun o : Op M.T => ∀ a (y : M.T A.bag),
       (⟨o.res, o.build a⟩ : Σ s, M.T s) = ⟨A.bag, y⟩ → ∃ x, A.toBag y = {x}) M.ops :=
   allL_mem hM.acu A (List.mem_of_getElem? hA)
@@ -233,19 +234,56 @@ def msum (A : AcuOp M.T) (ρ : M.Valuation) : List Term → Option (Multiset A.A
   | [] => some 0
   | t :: ts => (cval A ρ t).bind fun a => (msum A ρ ts).map (a + ·)
 
-theorem bagOf_cons (A : AcuOp M.T) (v : M.Val) (vs : List M.Val) :
-    M.bagOf A (v :: vs) = (M.contrib A v).bind fun a => (M.bagOf A vs).map (a + ·) := by
-  simp only [bagOf]
-  cases M.contrib A v <;> cases M.bagOf A vs <;> rfl
+/-- The atoms of a list of summands' values, added up. -/
+def bagV (A : AcuOp M.T) : List M.Val → Option (Multiset A.Atom)
+  | [] => some 0
+  | v :: vs => (M.contrib A v).bind fun a => (bagV A vs).map (a + ·)
 
-/-- The summands' atoms, as `eval` adds them up. -/
-theorem bagOf_evalL (A : AcuOp M.T) (ρ : M.Valuation) :
-    ∀ ts, (M.evalL ρ ts).bind (M.bagOf A) = msum A ρ ts
+/-- The operator adds the atoms: folding with it gives the value of the summed atoms. -/
+theorem foldOf_bagV (hM : M.Lawful) {f : Nat} {A : AcuOp M.T} (hA : M.acu? f = some A) :
+    ∀ vs : List M.Val, M.foldOf A vs = (bagV A vs).map A.ofBag
+  | [] => by
+    obtain ⟨-, h2, -, h0, -⟩ := acu_law hM hA
+    show some A.zero = some (A.ofBag 0)
+    rw [← h0, h2]
+  | [v] => by
+    obtain ⟨-, h2, -⟩ := acu_law hM hA
+    simp only [foldOf, bagV, contrib]
+    cases M.get? A.bag v <;> simp [h2]
+  | v :: v' :: vs => by
+    obtain ⟨h1, h2, hp, -⟩ := acu_law hM hA
+    have ih := foldOf_bagV hM hA (v' :: vs)
+    show (match M.get? A.bag v, M.foldOf A (v' :: vs) with
+      | some a, some b => some (A.plus a b) | _, _ => none) =
+      ((M.contrib A v).bind fun a => (bagV A (v' :: vs)).map (a + ·)).map A.ofBag
+    rw [ih, contrib]
+    generalize bagV A (v' :: vs) = X
+    cases M.get? A.bag v with
+    | none => rfl
+    | some w =>
+      cases X with
+      | none => rfl
+      | some m =>
+        show some (A.plus w (A.ofBag m)) = some (A.ofBag (A.toBag w + m))
+        rw [← h2 (A.plus w (A.ofBag m)), hp, h1]
+
+/-- The summands' atoms, as `msum` adds them. -/
+theorem bagV_evalL (A : AcuOp M.T) (ρ : M.Valuation) :
+    ∀ ts, (M.evalL ρ ts).bind (bagV A) = msum A ρ ts
   | [] => rfl
   | t :: ts => by
-    rw [msum, ← bagOf_evalL A ρ ts]
+    rw [msum, ← bagV_evalL A ρ ts]
     simp only [evalL, cval]
-    cases M.eval ρ t <;> cases M.evalL ρ ts <;> simp [bagOf_cons]
+    cases M.eval ρ t <;> cases M.evalL ρ ts <;> simp [bagV]
+
+/-- A sum evaluates to the value of its atoms. -/
+theorem eval_acu (hM : M.Lawful) {f : Nat} {A : AcuOp M.T} (hA : M.acu? f = some A)
+    (ρ : M.Valuation) (ts : List Term) :
+    M.eval ρ (.acu f ts) = (msum A ρ ts).map fun X => ⟨A.bag, A.ofBag X⟩ := by
+  simp only [eval, hA, ← bagV_evalL A ρ ts]
+  cases M.evalL ρ ts with
+  | none => rfl
+  | some vs => simp only [Option.bind_some, foldOf_bagV hM hA]; cases bagV A vs <;> rfl
 
 theorem msum_append (A : AcuOp M.T) (ρ : M.Valuation) :
     ∀ ts us, msum A ρ (ts ++ us) = (msum A ρ ts).bind fun a => (msum A ρ us).map (a + ·)
@@ -264,14 +302,14 @@ theorem msum_perm (A : AcuOp M.T) (ρ : M.Valuation) {ts us : List Term} (h : ts
     cases cval A ρ t <;> cases cval A ρ u <;> cases msum A ρ ts <;> simp [add_left_comm]
   | trans _ _ ih1 ih2 => rw [ih1, ih2]
 
-theorem eval_acu_of_msum {A : AcuOp M.T} {f : Nat} (hA : M.acu? f = some A) {ρ : M.Valuation}
-    {ts us : List Term} (h : msum A ρ ts = msum A ρ us) :
+theorem eval_acu_of_msum (hM : M.Lawful) {A : AcuOp M.T} {f : Nat} (hA : M.acu? f = some A)
+    {ρ : M.Valuation} {ts us : List Term} (h : msum A ρ ts = msum A ρ us) :
     M.eval ρ (.acu f ts) = M.eval ρ (.acu f us) := by
-  simp only [eval, hA, bagOf_evalL, h]
+  rw [eval_acu hM hA, eval_acu hM hA, h]
 
 theorem cval_acu (hM : M.Lawful) {A : AcuOp M.T} {f : Nat} (hA : M.acu? f = some A)
     (ρ : M.Valuation) (bs : List Term) : cval A ρ (.acu f bs) = msum A ρ bs := by
-  simp only [cval, eval, hA, bagOf_evalL]
+  simp only [cval, eval_acu hM hA]
   cases msum A ρ bs <;> simp [contrib_bag hM hA]
 
 theorem msum_flat (hM : M.Lawful) {A : AcuOp M.T} {f : Nat} (hA : M.acu? f = some A)
@@ -313,7 +351,7 @@ theorem eval_acu_single (hM : M.Lawful) {vs : List Nat} {ρ : M.Valuation} (hρ 
     obtain ⟨s, y⟩ := v
     simp only at hs
     subst hs
-    simp [bagOf_cons, bagOf, contrib, (acu_law hM hA).2.1]
+    simp [foldOf]
 
 theorem eval_mkAcu (hM : M.Lawful) {vs : List Nat} {ρ : M.Valuation} (hρ : M.WS vs ρ)
     (f : Nat) (ts : List Term) : M.eval ρ (mkAcu M vs f ts) = M.eval ρ (.acu f ts) := by
@@ -330,20 +368,20 @@ theorem eval_mkAcu (hM : M.Lawful) {vs : List Nat} {ρ : M.Valuation} (hρ : M.W
     unfold mkAcu
     generalize Term.sort (flat f ts) = l at hperm ⊢
     rcases l with _ | ⟨t, _ | ⟨t', l⟩⟩
-    · exact eval_acu_of_msum hA hperm
+    · exact eval_acu_of_msum hM hA hperm
     · simp only [hA]
       cases hs : tsort M vs t with
-      | none => exact eval_acu_of_msum hA hperm
+      | none => exact eval_acu_of_msum hM hA hperm
       | some s =>
         simp only
         by_cases hb : s = A.bag
         · subst hb
           simp only [beq_self_eq_true, ite_true]
           rw [← eval_acu_single hM hρ hA hs]
-          exact eval_acu_of_msum hA hperm
+          exact eval_acu_of_msum hM hA hperm
         · simp only [beq_iff_eq, hb, ite_false]
-          exact eval_acu_of_msum hA hperm
-    · exact eval_acu_of_msum hA hperm
+          exact eval_acu_of_msum hM hA hperm
+    · exact eval_acu_of_msum hM hA hperm
 
 mutual
 theorem eval_norm (hM : M.Lawful) {vs : List Nat} {ρ : M.Valuation} (hρ : M.WS vs ρ) :
@@ -355,7 +393,7 @@ theorem eval_norm (hM : M.Lawful) {vs : List Nat} {ρ : M.Valuation} (hρ : M.WS
     rw [eval_mkAcu hM hρ]
     cases hA : M.acu? f with
     | none => simp [eval, hA]
-    | some A => exact eval_acu_of_msum hA (msum_norm hM hρ A ts)
+    | some A => exact eval_acu_of_msum hM hA (msum_norm hM hρ A ts)
 theorem evalL_norm (hM : M.Lawful) {vs : List Nat} {ρ : M.Valuation} (hρ : M.WS vs ρ) :
     ∀ ts, M.evalL ρ (normL M vs ts) = M.evalL ρ ts
   | [] => rfl
@@ -482,7 +520,7 @@ theorem eval_atom (hM : M.Lawful) {f : Nat} {A : AcuOp M.T} (hA : M.acu? f = som
     (h : M.eval ρ (.app g ts) = some ⟨A.bag, y⟩) : ∃ x, A.toBag y = {x} := by
   obtain ⟨xs, -, happ⟩ := M.eval_app_some h
   obtain ⟨o, a, ho, -, hv⟩ := M.app_eq_some happ
-  exact allL_mem (acu_law hM hA).2.2 o (List.mem_of_getElem? ho) a y hv.symm
+  exact allL_mem (acu_law hM hA).2.2.2.2 o (List.mem_of_getElem? ho) a y hv.symm
 
 /-! ## Tuples of values -/
 

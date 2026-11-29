@@ -61,14 +61,6 @@ partial def encodeTerm (names : FVarId → Option String) (e : Expr) : MetaM Jso
     let some n := names id | throwError "maude: unexpected variable {e}"
     return Json.mkObj [("var", .str n), ("sort", .str s)]
   match (← sortInfo st s).kind with
-  | .acu _ =>
-    let (u, z) := st.bagOps s
-    if e.isAppOfArity ``HAdd.hAdd 6 || e.isAppOfArity ``ACU.plus 3 then
-      return node u #[← go e.appFn!.appArg!, ← go e.appArg!]
-    if e.isAppOfArity ``Singleton.singleton 4 || e.isAppOfArity ``ACU.elem 2 then
-      return ← go e.appArg!
-    if e.isAppOfArity ``EmptyCollection.emptyCollection 2 || e.isAppOfArity ``ACU.unit 1 then
-      return node z #[]
   | .nat =>
     if let some k := natLit? e then return succs k (node "0" #[])
     if e.isAppOfArity ``HAdd.hAdd 6 || e.isAppOfArity ``Nat.add 2 then
@@ -78,7 +70,7 @@ partial def encodeTerm (names : FVarId → Option String) (e : Expr) : MetaM Jso
   | .bool =>
     if e.isConstOf ``Bool.true then return node "true" #[]
     if e.isConstOf ``Bool.false then return node "false" #[]
-  | .ind _ =>
+  | .ind _ | .quot .. =>
     if let some c := e.getAppFn.constName? then
       if let some op := st.ops.find? (·.origin == c.toString) then
         return node op.name (← e.getAppArgs.mapM go)
@@ -96,34 +88,12 @@ partial def peel (j : Json) (k : Nat) : Json × Nat :=
 partial def decodeTerm (vars : String → Option Expr) (j : Json) (T : Expr) : MetaM Expr := do
   if let .ok n := j.getObjValAs? String "var" then
     let some x := vars n | throwError "maude: unknown variable {n} in a reply"
-    -- a variable of an ACU sort's element sort, where a bag is expected: the singleton
-    if let .acu e := (← sortInfo st (← sortOfType st T)).kind then
-      if (← sortOfType st (← inferType x)) == e then
-        return ← mkAppOptM ``Singleton.singleton #[(← sortInfo st e).type, T, none, x]
     return x
   let op ← IO.ofExcept (j.getObjValAs? String "op")
   let args ← IO.ofExcept (j.getObjValAs? (Array Json) "args")
   let s ← sortOfType st T
-  match (← sortInfo st s).kind, op with
-  | .acu e, _ =>
-    let (u, z) := st.bagOps s
-    if op == u then
-      -- Maude prints associative operators flattened: `__(t₁, …, tₙ)`, n ≥ 2
-      let ts ← args.mapM (decodeTerm vars · T)
-      return ← ts[1:].foldlM (fun acc t => mkAppM ``HAdd.hAdd #[acc, t]) ts[0]!
-    if op == z then return ← mkAppOptM ``EmptyCollection.emptyCollection #[T, none]
-    let E := (← sortInfo st e).type
-    mkAppOptM ``Singleton.singleton #[E, T, none, ← decodeTerm vars j E]
-  | .nat, _ =>
-    -- `s_` chains become `t + k`, or a numeral on `0`
-    let (base, k) := peel j 0
-    if base.getObjValAs? String "op" matches .ok "0" then return mkNatLit k
-    let b ← decodeTerm vars base T
-    if k == 0 then return b
-    mkAppM ``HAdd.hAdd #[b, mkNatLit k]
-  | .bool, "true" => return mkConst ``Bool.true
-  | .bool, "false" => return mkConst ``Bool.false
-  | .ind _, _ =>
+  -- an operator applied to its arguments, through its Lean counterpart
+  let decodeApp (op : String) (args : Array Json) : MetaM Expr := do
     let some o := st.ops.find? (·.name == op) | throwError "maude: unknown operator {op}"
     let mut f := mkConst o.origin.toName
     let mut fty ← inferType f
@@ -133,7 +103,24 @@ partial def decodeTerm (vars : String → Option Expr) (j : Json) (T : Expr) : M
       f := mkApp f x
       fty := body.instantiate1 x
     return f
-  | _, _ => throwError "maude: unexpected operator {op} at sort {s}"
+  match (← sortInfo st s).kind, op with
+  | .quot _ (some (u, _)), _ =>
+    if op == u then
+      -- Maude prints associative operators flattened: `u(t₁, …, tₙ)`, n ≥ 2
+      let some o := st.ops.find? (·.name == op) | throwError "maude: unknown operator {op}"
+      let ts ← args.mapM (decodeTerm vars · T)
+      return ts[1:].foldl (fun acc t => mkApp2 (mkConst o.origin.toName) acc t) ts[0]!
+    decodeApp op args
+  | .nat, _ =>
+    -- `s_` chains become `t + k`, or a numeral on `0`
+    let (base, k) := peel j 0
+    if base.getObjValAs? String "op" matches .ok "0" then return mkNatLit k
+    let b ← decodeTerm vars base T
+    if k == 0 then return b
+    mkAppM ``HAdd.hAdd #[b, mkNatLit k]
+  | .bool, "true" => return mkConst ``Bool.true
+  | .bool, "false" => return mkConst ``Bool.false
+  | _, _ => decodeApp op args
 
 /-- The variables of a JSON term, with their sorts. -/
 partial def varsOf (j : Json) : List (String × String) :=

@@ -21,6 +21,10 @@ structure OpInfo where
   build : String
   unbuild : String
   pat : String
+  /-- Of a generated sort: the function reading the constructor's arguments off the sort's
+  view (`unbuild` is it, after the view), and the view's lemma for this constructor. -/
+  viewFn : String := ""
+  viewLemma : String := ""
 deriving Inhabited
 
 structure Tbl where
@@ -30,11 +34,16 @@ structure Tbl where
   ops : Array OpInfo := #[]
   ctorOf : Std.HashMap Name Nat := {}
   opIdx : Std.HashMap String Nat := {}
-  /-- ACU operators: bag sort and element sort indices. -/
-  acus : Array (Nat × Nat) := #[]
+  /-- ACU operators: bag sort index and its (generated) Lean type. -/
+  acus : Array (Nat × String) := #[]
   acuOfSort : Std.HashMap Nat Nat := {}
-  /-- Maude's union and unit names of each ACU operator. -/
+  /-- Maude's names of each ACU operator and identity: the operator's index, and whether
+  it is the operator (or the identity). -/
   acuName : Std.HashMap String (Nat × Bool) := {}
+  /-- The same, by the lifted Lean constants. -/
+  acuOf : Std.HashMap Name (Nat × Bool) := {}
+  /-- Of a generated sort: its view (a function of the value) and the view's type. -/
+  view : Std.HashMap Nat (String × String) := {}
   /-- The model and its laws, as constants. -/
   model : Expr := mkConst `none
   lawful : Expr := mkConst `none
@@ -64,20 +73,38 @@ def mkTbl (st : Dumper.State) : MetaM Tbl := do
     return i
   let env ← getEnv
   for o in st.ops do
-    if o.origin == "" then continue
+    if o.origin == "" || o.bag then continue
     let ctor := o.origin.toName
     let k := o.args.length
     let xs := (List.range k).map fun i => comp "x" i k
     let build := if k == 0 then s!"fun _ => {ctor}" else s!"fun x => {ctor} {" ".intercalate xs}"
     let as := (List.range k).map (s!"a{·}")
-    let some (.ctorInfo ci) := env.find? ctor | throwError "reflect: {ctor} is not a constructor"
-    let some (.inductInfo ii) := env.find? ci.induct | throwError "reflect: {ctor}"
-    let wild := if ii.ctors.length > 1 then " | _ => none" else ""
-    let unbuild := s!"fun y => match y with | {ctor} {" ".intercalate as} => some {tupleText as}{wild}"
     let args ← o.args.toArray.mapM sidx
+    let res ← sidx o.result
+    let some sort := st.sorts.find? (·.name == o.result) | throwError "reflect: unknown sort {o.result}"
+    let c := match ctor with | .str _ s => s | n => n.toString
+    let info : OpInfo ← match sort.kind with
+      | .quot user none =>
+        -- a generated sort without equations at the top: read the constructor off its view
+        let nctors := (st.ops.filter (·.result == o.result)).size
+        let wild := if nctors > 1 then " | _ => none" else ""
+        let f := s!"(fun v : {user}.View => match v with | .{c} {" ".intercalate as} => some {tupleText as}{wild})"
+        pure { maude := o.name, args, res, build, unbuild := s!"fun y => {f} ({user}.toView y)",
+               pat := s!".{c} ..", viewFn := f, viewLemma := s!"{user}.toView_{c}" }
+      | .quot user (some _) =>
+        -- an atom of an ACU sort: read it off a single-atom value
+        let f := s!"(fun v : Option {user}.Atom => match v with | some (.{c} {" ".intercalate as}) => some {tupleText as} | _ => none)"
+        pure { maude := o.name, args, res, build, unbuild := s!"fun y => {f} ({user}.unbuildAtom y)",
+               pat := s!"some (.{c} ..)", viewFn := f, viewLemma := s!"{user}.unbuildAtom_{c}" }
+      | _ =>
+        let some (.ctorInfo ci) := env.find? ctor | throwError "reflect: {ctor} is not a constructor"
+        let some (.inductInfo ii) := env.find? ci.induct | throwError "reflect: {ctor}"
+        let wild := if ii.ctors.length > 1 then " | _ => none" else ""
+        pure { maude := o.name, args, res, build,
+               unbuild := s!"fun y => match y with | {ctor} {" ".intercalate as} => some {tupleText as}{wild}",
+               pat := s!"{ctor} .." }
     t := { t with ctorOf := t.ctorOf.insert ctor t.ops.size, opIdx := t.opIdx.insert o.name t.ops.size,
-                  ops := t.ops.push { maude := o.name, args, res := ← sidx o.result, build, unbuild,
-                                      pat := s!"{ctor} .." } }
+                  ops := t.ops.push info }
   for s in st.sorts do
     match s.kind with
     | .nat =>
@@ -93,12 +120,19 @@ def mkTbl (st : Dumper.State) : MetaM Tbl := do
         let o : OpInfo := { maude := v, args := #[], res := b, build := s!"fun _ => {v}", unbuild := s!"fun y => match y with | {v} => some () | _ => none", pat := v }
         t := { t with opIdx := t.opIdx.insert v t.ops.size }
         t := { t with ops := t.ops.push o }
-    | .acu e =>
-      let i := t.acus.size
-      let (u, z) := st.bagOps s.name
-      t := { t with acus := t.acus.push (← sidx s.name, ← sidx e),
-                    acuOfSort := t.acuOfSort.insert (← sidx s.name) i,
-                    acuName := (t.acuName.insert u (i, true)).insert z (i, false) }
+    | .quot user bag =>
+      let si ← sidx s.name
+      match bag with
+      | none => t := { t with view := t.view.insert si (s!"{user}.toView", s!"{user}.View") }
+      | some (u, z) =>
+        let i := t.acus.size
+        let lifted (m : String) : Name :=
+          (st.ops.find? fun o => o.name == m && o.result == s.name).map (·.origin.toName) |>.getD .anonymous
+        t := { t with acus := t.acus.push (si, user.toString),
+                      acuOfSort := t.acuOfSort.insert si i,
+                      acuName := (t.acuName.insert u (i, true)).insert z (i, false),
+                      acuOf := (t.acuOf.insert (lifted u) (i, true)).insert (lifted z) (i, false),
+                      view := t.view.insert si (s!"{user}.unbuildAtom", s!"Option {user}.Atom") }
     | _ => pure ()
   return t
 
@@ -129,7 +163,12 @@ def mkModel (t : Tbl) (base : Option Name := none) : TermElabM Tbl := do
     let os := t.ops.toList.zipIdx.filter fun (o, _) => o.res == si
     if os.isEmpty then continue
     let inner := String.join (os.map fun (o, i) => s!" | {o.pat} => {i}")
-    tagAlts := tagAlts ++ s!" | {si} => fun (y : {t.sortText[si]!}) => (match y with{inner})"
+    tagAlts := tagAlts ++ match t.view[si]? with
+      | some (v, vty) =>
+        -- a generated sort: match on its view (an ACU sort's also meets non-atoms)
+        let dflt := if t.acuOfSort.contains si then " | _ => 0" else ""
+        s!" | {si} => fun (y : {t.sortText[si]!}) => (fun v : {vty} => match v with{inner}{dflt}) ({v} y)"
+      | none => s!" | {si} => fun (y : {t.sortText[si]!}) => (match y with{inner})"
   let tag ← auxDef s!"fun s => match s with{tagAlts} | _ => fun _ => 0" tagTy base "tag"
   let opTy ← mkAppM ``Reflect.Op #[T]
   let opsText := ", ".intercalate (t.ops.toList.map fun o =>
@@ -137,8 +176,13 @@ def mkModel (t : Tbl) (base : Option Name := none) : TermElabM Tbl := do
     s!"\{ args := {o.args.toList}, res := {o.res}, build := {o.build}, unbuild := {ub} }")
   let ops ← auxDef s!"[{opsText}]" (← mkAppM ``List #[opTy]) base "ops"
   let acuTy ← mkAppM ``Reflect.AcuOp #[T]
-  let acusText := ", ".intercalate (t.acus.toList.map fun (b, e) =>
-    s!"\{ elem := {e}, bag := {b}, toBag := id, ofBag := id }")
+  -- an ACU operator's lifted operator and identity
+  let liftedOf (i : Nat) (isUnion : Bool) : String :=
+    (t.acuOf.toList.find? fun (_, (j, u)) => j == i && u == isUnion).map (·.1.toString) |>.getD ""
+  let short (n : String) : String := (n.splitOn ".").getLast!
+  let acusText := ", ".intercalate (t.acus.toList.zipIdx.map fun ((b, X), i) =>
+    s!"\{ bag := {b}, plus := {liftedOf i true}, zero := {liftedOf i false}, " ++
+    s!"Atom := {X}.Atom, toBag := {X}.toMultiset, ofBag := {X}.ofMultiset }")
   let acus ← auxDef s!"[{acusText}]" (← mkAppM ``List #[acuTy]) base "acus"
   let model := mkAppN (mkConst ``Reflect.Model.mk) #[T, tag, ops, acus]
   let mname ← match base with
@@ -147,9 +191,29 @@ def mkModel (t : Tbl) (base : Option Name := none) : TermElabM Tbl := do
   addDecl (.defnDecl { name := mname, levelParams := [], type := mkConst ``Reflect.Model, value := model,
                        hints := .regular 0, safety := .safe })
   let model := mkConst mname
-  let allL (n : Nat) (p : String) : String := String.join (List.replicate n s!"⟨{p}, ") ++ "trivial" ++ String.join (List.replicate n "⟩")
-  let lawText := s!"⟨{allL t.ops.size "fun _ => rfl"}, {allL t.ops.size "fun _ => rfl"}, " ++
-    s!"{allL t.acus.size "⟨fun _ => rfl, fun _ => rfl, by decide⟩"}⟩"
+  -- `AllL P [o₁, …, oₙ]` as `⟨p₁, …, ⟨pₙ, trivial⟩⟩`
+  let allL (ps : List String) : String :=
+    String.join (ps.map (s!"⟨{·}, ")) ++ "trivial" ++ String.join (ps.map fun _ => "⟩")
+  -- a generated sort's laws: the view's lemma, through the function matching on the view
+  let comps (o : OpInfo) : String :=
+    String.join ((List.range o.args.size).map fun i => s!" {comp "a" i o.args.size}")
+  let tagFn (o : OpInfo) : String := Id.run do
+    let os := t.ops.toList.zipIdx.filter fun (p, _) => p.res == o.res
+    let inner := String.join (os.map fun (p, i) => s!" | {p.pat} => {i}")
+    let dflt := if t.acuOfSort.contains o.res then " | _ => 0" else ""
+    let vty := (t.view[o.res]?.map (·.2)).getD ""
+    return s!"(fun v : {vty} => match v with{inner}{dflt})"
+  let unbuildLaws := t.ops.toList.map fun o =>
+    if o.viewFn.isEmpty then "fun _ => rfl" else s!"fun a => congrArg {o.viewFn} ({o.viewLemma}{comps o})"
+  let tagLaws := t.ops.toList.map fun o =>
+    if o.viewFn.isEmpty then "fun _ => rfl" else s!"fun a => congrArg {tagFn o} ({o.viewLemma}{comps o})"
+  let acuLaws := t.acus.toList.zipIdx.map fun ((b, X), i) =>
+    let atomLaws := t.ops.toList.map fun o =>
+      if o.res == b then "fun _ _ h => by cases h; simp"
+      else "fun _ _ h => absurd (congrArg Sigma.fst h) (by simp)"
+    s!"⟨{X}.toMultiset_ofMultiset, {X}.ofMultiset_toMultiset, " ++
+    s!"{X}.toMultiset_{short (liftedOf i true)}, {X}.toMultiset_{short (liftedOf i false)}, {allL atomLaws}⟩"
+  let lawText := s!"⟨{allL unbuildLaws}, {allL tagLaws}, {allL acuLaws}⟩"
   let lawTy ← mkAppM ``Reflect.Model.Lawful #[model]
   let stx ← IO.ofExcept (Parser.runParserCategory (← getEnv) `term lawText)
   let pf ← Term.elabTermEnsuringType stx lawTy

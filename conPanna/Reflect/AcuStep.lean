@@ -562,9 +562,8 @@ theorem msum_summands (hM : M.Lawful) {f : Nat} {A : AcuOp M.T} (hA : M.acu? f =
     split
     · next hfg =>
       simp only [beq_iff_eq] at hfg; subst hfg
-      simp only [eval, hA] at h
-      rw [← bagOf_evalL]
-      cases hs : (M.evalL ρ ts).bind (M.bagOf A) with
+      rw [eval_acu hM hA] at h
+      cases hs : msum A ρ ts with
       | none => simp [hs] at h
       | some Y =>
         simp only [hs, Option.map_some, Option.some.injEq, Sigma.mk.inj_iff, heq_eq_eq, true_and] at h

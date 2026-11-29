@@ -128,6 +128,9 @@ built by the sort's other constructors (all but the operator and its identity); 
 the multiset of its atoms. -/
 structure AcuOp (T : Nat → Type) where
   bag : Nat
+  /-- The operator and its identity, on the sort's values. -/
+  plus : T bag → T bag → T bag
+  zero : T bag
   Atom : Type
   toBag : T bag → Multiset Atom
   ofBag : Multiset Atom → T bag
@@ -156,6 +159,7 @@ structure Model.Lawful (M : Model) : Prop where
   tag : AllIdx (fun i (o : Op M.T) => ∀ a, M.tag o.res (o.build a) = i) 0 M.ops
   acu : AllL (fun A : AcuOp M.T => (∀ X, A.toBag (A.ofBag X) = X) ∧
     (∀ y, A.ofBag (A.toBag y) = y) ∧
+    (∀ x y, A.toBag (A.plus x y) = A.toBag x + A.toBag y) ∧ A.toBag A.zero = 0 ∧
     AllL (fun o : Op M.T => ∀ a (y : M.T A.bag),
       (⟨o.res, o.build a⟩ : Σ s, M.T s) = ⟨A.bag, y⟩ → ∃ x, A.toBag y = {x}) M.ops)
     M.acus
@@ -196,11 +200,12 @@ def contrib (A : AcuOp M.T) (v : M.Val) : Option (Multiset A.Atom) :=
 
 abbrev Valuation := Nat → Option M.Val
 
-/-- The atoms of a list of summands, added up (`none` if one is not of the bag sort). -/
-def bagOf (A : AcuOp M.T) : List M.Val → Option (Multiset A.Atom)
-  | [] => some 0
-  | v :: vs => match M.contrib A v, bagOf A vs with
-    | some a, some b => some (a + b)
+/-- The sum of a list of summands, with the operator (`none` if one is not of the bag sort). -/
+def foldOf (A : AcuOp M.T) : List M.Val → Option (M.T A.bag)
+  | [] => some A.zero
+  | [v] => M.get? A.bag v
+  | v :: v' :: vs => match M.get? A.bag v, foldOf A (v' :: vs) with
+    | some a, some b => some (A.plus a b)
     | _, _ => none
 
 mutual
@@ -208,7 +213,7 @@ def eval (ρ : M.Valuation) : Term → Option M.Val
   | .var x => ρ x
   | .app f ts => (evalL ρ ts).bind (M.app f)
   | .acu f ts => match M.acu? f with
-    | some A => ((evalL ρ ts).bind (M.bagOf A)).map fun X => ⟨A.bag, A.ofBag X⟩
+    | some A => ((evalL ρ ts).bind (M.foldOf A)).map fun x => ⟨A.bag, x⟩
     | none => none
 def evalL (ρ : M.Valuation) : List Term → Option (List M.Val)
   | [] => some []
