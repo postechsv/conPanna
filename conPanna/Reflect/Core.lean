@@ -92,22 +92,27 @@ end Term
 
 /-! ## Signatures and models -/
 
-/-- Shapes of variable tuples: `leaf s` a variable of sort `s`. -/
+/-- Shapes of variable tuples: `leaf s` a variable of sort `s`; `unit` no variable (a ground
+unifier, `fun (_ : Unit) => …`). -/
 inductive Shp where
   | leaf (s : Nat)
   | pair (l r : Shp)
+  | unit
 
 def Shp.size : Shp → Nat
   | .leaf _ => 1
   | .pair l r => l.size + r.size
+  | .unit => 0
 
 def Shp.sorts : Shp → List Nat
   | .leaf s => [s]
   | .pair l r => l.sorts ++ r.sorts
+  | .unit => []
 
 def Shp.Ty (T : Nat → Type) : Shp → Type
   | .leaf s => T s
   | .pair l r => l.Ty T × r.Ty T
+  | .unit => Unit
 
 /-- The argument tuple of a constructor: `T s₁ × (T s₂ × …)`, `Unit` when empty. -/
 def Tup (T : Nat → Type) : List Nat → Type
@@ -226,6 +231,7 @@ end
 def encL : (sh : Shp) → sh.Ty M.T → List M.Val
   | .leaf s, x => [⟨s, x⟩]
   | .pair l r, (a, b) => encL l a ++ encL r b
+  | .unit, _ => []
 
 def enc (sh : Shp) (x : sh.Ty M.T) : M.Valuation := fun i => (M.encL sh x)[i]?
 

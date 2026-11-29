@@ -150,9 +150,24 @@ def collect (root : Expr) : M Unit := do
     set { st with todo := st.todo.pop }
     ctorsOf c
 
-/-- Check that operator names do not clash. -/
+/-- Make operator names unique, and check them against Maude's reserved names. Constructors
+of different sorts may share a name (Maude accepts this for unrelated sorts, but here a name
+identifies its operator): such names are qualified with their sort, `name-Sort`. -/
 def finish : M Unit := do
-  let ops := (← get).ops
+  let orig := (← get).ops
+  let shared (n : String) : Bool :=
+    orig.any fun o => o.origin != "" && o.name == n &&
+      orig.any fun o' => o'.origin != "" && o'.name == n && o'.result != o.result
+  let rename (n sort : String) : String := if shared n then s!"{n}-{sort}" else n
+  let ops := orig.map fun o =>
+    let attrs := match o.attrs.splitOn "id: " with
+      | [pre, u] => pre ++ "id: " ++ rename u o.result
+      | _ => o.attrs
+    { o with name := rename o.name o.result, attrs }
+  let sorts := (← get).sorts.map fun s => match s.kind with
+    | .quot user (some (u, z)) => { s with kind := .quot user (some (rename u s.name, rename z s.name)) }
+    | _ => s
+  modify fun st => { st with ops, sorts }
   for o in ops do
     if ops.any fun o' => o'.name == o.name && o'.result != o.result && o.origin != "" then
       throwError "dump: operator name {o.name} is used by two constructors ({o.origin})"

@@ -88,6 +88,7 @@ partial def shp (t : Tbl) : Shape → MetaM Expr
     let s ← sortOfType t.st ty
     return mkApp (mkConst ``Reflect.Shp.leaf) (nat t.sortIdx[s]!)
   | .pair l r => return mkApp2 (mkConst ``Reflect.Shp.pair) (← shp t l) (← shp t r)
+  | .unit => return mkConst ``Reflect.Shp.unit
 
 /-! ## The certificate -/
 

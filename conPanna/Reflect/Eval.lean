@@ -527,10 +527,12 @@ theorem eval_atom (hM : M.Lawful) {f : Nat} {A : AcuOp M.T} (hA : M.acu? f = som
 theorem encL_length : ∀ (sh : Shp) (x : sh.Ty M.T), (M.encL sh x).length = sh.size
   | .leaf _, _ => rfl
   | .pair l r, (a, b) => by simp [encL, Shp.size, encL_length l a, encL_length r b]
+  | .unit, _ => rfl
 
 theorem encL_sorts : ∀ (sh : Shp) (x : sh.Ty M.T), (M.encL sh x).map (·.1) = sh.sorts
   | .leaf _, _ => rfl
   | .pair l r, (a, b) => by simp [encL, Shp.sorts, encL_sorts l a, encL_sorts r b]
+  | .unit, _ => rfl
 
 theorem encL_inj : ∀ (sh : Shp) {x y : sh.Ty M.T}, M.encL sh x = M.encL sh y → x = y
   | .leaf s, x, y, h => by
@@ -540,10 +542,12 @@ theorem encL_inj : ∀ (sh : Shp) {x y : sh.Ty M.T}, M.encL sh x = M.encL sh y �
     simp only [encL] at h
     obtain ⟨h1, h2⟩ := List.append_inj h (by rw [encL_length, encL_length])
     rw [encL_inj l h1, encL_inj r h2]
+  | .unit, (), (), _ => rfl
 
 theorem Shp.sorts_length : ∀ sh : Shp, sh.sorts.length = sh.size
   | .leaf _ => rfl
   | .pair l r => by simp [Shp.sorts, Shp.size, Shp.sorts_length l, Shp.sorts_length r]
+  | .unit => rfl
 
 /-- A valuation that holds values of the right sorts at `off, off + 1, …` is a tuple's. -/
 theorem decode : ∀ (sh : Shp) (ν : M.Valuation) (off : Nat),
@@ -557,6 +561,7 @@ theorem decode : ∀ (sh : Shp) (ν : M.Valuation) (off : Nat),
     simp only [Shp.size, Nat.lt_one_iff] at hj
     subst hj
     simpa [encL] using hv
+  | .unit, _, _, _ => ⟨(), fun j hj => absurd hj (by simp [Shp.size])⟩
   | .pair l r, ν, off, h => by
     obtain ⟨a, ha⟩ := decode l ν off fun j hj => by
       obtain ⟨v, hv, hs⟩ := h j (by simp [Shp.size]; omega)

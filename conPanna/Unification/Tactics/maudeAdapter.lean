@@ -137,17 +137,21 @@ for a (rule, patch) cell. A `Shape` records the nesting; its leaves are variable
 inductive Shape where
   | leaf (type : Expr)
   | pair (left right : Shape)
+  /-- no variable: `Unit` (a ground unifier) -/
+  | unit
 
 partial def shapeOf (T : Expr) : MetaM Shape := do
   let T' ← whnf T
   if T'.isAppOfArity ``Prod 2 then
     return .pair (← shapeOf T'.appFn!.appArg!) (← shapeOf T'.appArg!)
+  if T'.isConstOf ``Unit || T'.isConstOf ``PUnit then return .unit
   -- a single variable: keep the binder's type as written (`whnf` unfolds abbreviations)
   return .leaf (← binderType T)
 
 def Shape.leaves : Shape → List Expr
   | .leaf t => [t]
   | .pair l r => l.leaves ++ r.leaves
+  | .unit => []
 
 /-- The tuple of shape `s` with leaves `xs` (in order). -/
 def Shape.tuple : Shape → List Expr → MetaM Expr
@@ -155,6 +159,7 @@ def Shape.tuple : Shape → List Expr → MetaM Expr
   | .pair l r, xs => do
     let n := l.leaves.length
     mkAppM ``Prod.mk #[← l.tuple (xs.take n), ← r.tuple (xs.drop n)]
+  | .unit, _ => return mkConst ``Unit.unit
 
 /-- The right-nested tuple type of `ts`, `Unit` when empty. -/
 def tupleType : List Expr → MetaM Expr
@@ -173,6 +178,7 @@ def Shape.projections : Shape → Expr → MetaM (List Expr)
   | .leaf _, z => return [z]
   | .pair l r, z => do
     return (← l.projections (← mkAppM ``Prod.fst #[z])) ++ (← r.projections (← mkAppM ``Prod.snd #[z]))
+  | .unit, _ => return []
 
 /-- The components of a value `e` of shape `s`, reducing it to tuples. -/
 def Shape.split : Shape → Expr → MetaM (List Expr)
@@ -181,11 +187,13 @@ def Shape.split : Shape → Expr → MetaM (List Expr)
     let e ← whnf e
     unless e.isAppOfArity ``Prod.mk 4 do throwError "maude: {e} is not a tuple"
     return (← l.split e.appFn!.appArg!) ++ (← r.split e.appArg!)
+  | .unit, _ => return []
 
 /-- The shape as JSON over `names`: a leaf's name, or a pair `[left, right]`. -/
 def Shape.toJson : Shape → List String → Json
   | .leaf _, ns => .str ns.head!
   | .pair l r, ns => .arr #[l.toJson ns, r.toJson (ns.drop l.leaves.length)]
+  | .unit, _ => .arr #[]
 
 /-! ## Problems and unifiers -/
 

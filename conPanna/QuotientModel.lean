@@ -183,7 +183,10 @@ def generate (frees : Array FreeType) (acus : Array Acu) : MetaM (Array String) 
     let atomAlts := String.join (atoms.toList.map fun c =>
       let xs := String.join ((List.range c.args.size).map (s!" {varName ·}"))
       s!"\n  | .{c.name.getString!}{xs} => {str (userName c.name)}{xs}")
-    cmds := cmds.push (s!"/-- An atom as a value. -/\n" ++ s!"def _root_.{S}.Atom.val : {S}.Atom → {S}{atomAlts}")
+    -- with no atoms, a definition by cases has no cases: `nomatch`
+    let noAtoms := if atoms.isEmpty then " := fun x => nomatch x" else ""
+    cmds := cmds.push (s!"/-- An atom as a value. -/\n" ++
+      s!"def _root_.{S}.Atom.val : {S}.Atom → {S}{atomAlts}{noAtoms}")
     -- the view on free terms
     let wrap (c : Ctor) (j : Nat) : String :=
       match isFree c.args[j]! with
@@ -250,7 +253,8 @@ def generate (frees : Array FreeType) (acus : Array Acu) : MetaM (Array String) 
       s!"theorem _root_.{S}.ext_iff \{a b : {S}} : a = b ↔ {S}.toMultiset a = {S}.toMultiset b :=\n" ++
       s!"  ⟨congrArg _, fun h => by rw [← {S}.ofMultiset_toMultiset a, h, {S}.ofMultiset_toMultiset]⟩",
       s!"theorem _root_.{S}.toMultiset_val : (x : {S}.Atom) → {S}.toMultiset x.val = \{x}" ++
-        String.join (atoms.toList.map fun c => s!"\n  | .{c.name.getString!} .. => {S}.toMultiset_{c.name.getString!} .."),
+        String.join (atoms.toList.map fun c => s!"\n  | .{c.name.getString!} .. => {S}.toMultiset_{c.name.getString!} ..") ++
+        noAtoms,
       s!"/-- The atoms of the union of a multiset of atoms. -/\n" ++
       s!"theorem _root_.{S}.toMultiset_ofMultiset (m : Multiset {S}.Atom) : {S}.toMultiset ({S}.ofMultiset m) = m := by\n" ++
       s!"  induction m using Multiset.induction_on with\n" ++
