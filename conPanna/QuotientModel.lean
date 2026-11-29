@@ -1,0 +1,289 @@
+import Lean
+import Mathlib.Data.Multiset.Fold
+
+/-!
+# Quotient models of signatures with ACU operators
+
+The user declares, Maude-style, the sorts that need equations as free inductive types in a
+`Free` namespace (mutual if they are cyclic): an ACU operator is an ordinary constructor.
+
+```
+#quotient_model Ns.Free.Tree Ns.Free.Forest acu Ns.Free.Forest.union Ns.Free.Forest.empty
+```
+
+generates, for each free type `Ns.Free.X`, the type `Ns.X` of its values modulo the ACU
+axioms of the listed operators (`union` associative, commutative, with identity `empty`),
+closed under all constructors:
+
+* `Ns.X.Rel`: the generating relation; `Ns.X`: the quotient;
+* `Ns.X.c`: each constructor `Ns.Free.X.c`, lifted to the quotient;
+* for an ACU sort `S`: the laws `Ns.S.union_assoc`, `union_comm`, `union_unit`, `unit_union`;
+  the atoms `Ns.S.Atom` (one case per constructor other than the operator and its
+  identity); the multiset view `Ns.S.toMultiset : Ns.S → Multiset Ns.S.Atom` with its
+  inverse `Ns.S.ofMultiset`, the bridge lemmas `toMultiset_<c>` and `Ns.S.ext_iff`;
+* `Ns.X.c_inj`: injectivity of each constructor that is not an ACU operator or identity.
+-/
+
+namespace QuotientModel
+
+open Lean Meta Elab Command
+
+/-- A constructor of a free type: its full name, its arguments' types, and their source text
+(as free types, and with the signature's free types replaced by their quotients). -/
+structure Ctor where
+  name : Name
+  args : Array Expr
+  raw : Array String := #[]
+  user : Array String := #[]
+
+/-- One free type of the signature. -/
+structure FreeType where
+  name : Name
+  ctors : Array Ctor
+
+/-- The name of the generated type or constant for a free one: `Ns.Free.X.c ↦ Ns.X.c`. -/
+def userName (n : Name) : Name :=
+  (n.components.filter (· != `Free)).foldl (· ++ ·) Name.anonymous
+
+def str (n : Name) : String := n.toString
+
+/-- The source text of a type, with full names; free types of the signature become their
+quotients. -/
+def typeText (free : Array Name) (ty : Expr) : MetaM String := do
+  if let some c := ty.constName? then
+    if free.contains c then return str (userName c)
+  let fmt ← withOptions (fun o => o.setBool `pp.fullNames true |>.setBool `pp.funBinderTypes true) (ppExpr ty)
+  return toString fmt
+
+def readFree (free : Array Name) (n : Name) : MetaM FreeType := do
+  let some (.inductInfo info) := (← getEnv).find? n | throwError "quotient_model: {n} is not an inductive type"
+  unless info.numParams == 0 && info.numIndices == 0 do throwError "quotient_model: {n} has parameters"
+  let ctors ← info.ctors.toArray.mapM fun c => do
+    let some (.ctorInfo ci) := (← getEnv).find? c | unreachable!
+    forallTelescope ci.type fun xs _ => do
+      let args ← xs.mapM inferType
+      return { name := c, args, raw := ← args.mapM (typeText #[]), user := ← args.mapM (typeText free) }
+  return { name := n, ctors }
+
+/-- An ACU operator: its constructor and its identity's. -/
+structure Acu where
+  op : Name
+  unit : Name
+  sort : Name
+
+def varName (i : Nat) : String := s!"x{i}"
+
+/-- The generated commands. -/
+def generate (frees : Array FreeType) (acus : Array Acu) : MetaM (Array String) := do
+  let freeNames := frees.map (·.name)
+  let isFree (e : Expr) : Option Name := e.constName?.filter freeNames.contains
+  let rel (n : Name) : String := str (userName n ++ `Rel)
+  let mut cmds : Array String := #[]
+  -- 1. the relation
+  let mut relText := "mutual\n"
+  for ft in frees do
+    relText := relText ++ s!"inductive _root_.{rel ft.name} : {str ft.name} → {str ft.name} → Prop\n"
+    if let some a := acus.find? (·.sort == ft.name) then
+      let u := str a.op; let e := str a.unit
+      relText := relText ++
+        s!"  | assoc (a b c : {str ft.name}) : {rel ft.name} ({u} ({u} a b) c) ({u} a ({u} b c))\n" ++
+        s!"  | comm (a b : {str ft.name}) : {rel ft.name} ({u} a b) ({u} b a)\n" ++
+        s!"  | unit (a : {str ft.name}) : {rel ft.name} ({u} a {e}) a\n"
+    for c in ft.ctors do
+      for i in [0:c.args.size] do
+        let some argFree := isFree c.args[i]! | continue
+        let binders := (List.range c.args.size).filter (· != i) |>.map fun j =>
+          s!"\{{varName j} : {c.raw[j]!}}"
+        let argsL := (List.range c.args.size).map fun j => if j == i then "a" else varName j
+        let argsR := (List.range c.args.size).map fun j => if j == i then "b" else varName j
+        relText := relText ++
+          s!"  | {c.name.getString!}_{i} {" ".intercalate binders} \{a b : {str argFree}} : " ++
+          s!"{rel argFree} a b → {rel ft.name} ({str c.name} {" ".intercalate argsL}) " ++
+          s!"({str c.name} {" ".intercalate argsR})\n"
+  cmds := cmds.push (relText ++ "end")
+  -- 2. the quotients
+  for ft in frees do
+    cmds := cmds.push s!"def _root_.{str (userName ft.name)} := Quot {rel ft.name}"
+  -- 3. the lifted constructors
+  for ft in frees do
+    for c in ft.ctors do
+      let n := c.args.size
+      let argTys := c.user
+      let body := s!"Quot.mk {rel ft.name} ({str c.name}{String.join ((List.range n).map (s!" {varName ·}"))})"
+      -- innermost first: a quotient argument is lifted, with its respect proof
+      let mut term := body
+      for i' in [0:n] do
+        let i := n - 1 - i'
+        match isFree c.args[i]! with
+        | none => term := s!"(fun {varName i} => {term})"
+        | some _ =>
+          let rest := (List.range n).filter (· > i)
+          let funext := if rest.isEmpty then "" else
+            s!"funext {" ".intercalate (rest.map varName)}; "
+          let inds := String.join (rest.filterMap fun j =>
+            (isFree c.args[j]!).map fun _ => s!"induction {varName j} using Quot.ind; ")
+          let pf := s!"(by intro _ _ h; {funext}{inds}exact Quot.sound ({rel ft.name}.{c.name.getString!}_{i} h))"
+          term := s!"(Quot.lift (fun {varName i} => {term}) {pf})"
+      let ty := " → ".intercalate (argTys.toList ++ [str (userName ft.name)])
+      cmds := cmds.push s!"def _root_.{str (userName c.name)} : {ty} := {term}"
+  -- 4. ACU laws, atoms, the multiset view
+  for a in acus do
+    let S := str (userName a.sort)
+    let u := str (userName a.op); let e := str (userName a.unit)
+    let some ft := frees.find? (·.name == a.sort) | throwError "quotient_model: {a.sort} is not listed"
+    cmds := cmds ++ #[
+      s!"theorem _root_.{S}.union_assoc (a b c : {S}) : {u} ({u} a b) c = {u} a ({u} b c) := by\n" ++
+      s!"  induction a using Quot.ind; induction b using Quot.ind; induction c using Quot.ind\n" ++
+      s!"  exact Quot.sound ({rel a.sort}.assoc _ _ _)",
+      s!"theorem _root_.{S}.union_comm (a b : {S}) : {u} a b = {u} b a := by\n" ++
+      s!"  induction a using Quot.ind; induction b using Quot.ind\n" ++
+      s!"  exact Quot.sound ({rel a.sort}.comm _ _)",
+      s!"theorem _root_.{S}.union_unit (a : {S}) : {u} a {e} = a := by\n" ++
+      s!"  induction a using Quot.ind\n" ++
+      s!"  exact Quot.sound ({rel a.sort}.unit _)",
+      s!"theorem _root_.{S}.unit_union (a : {S}) : {u} {e} a = a := by\n" ++
+      s!"  rw [{S}.union_comm, {S}.union_unit]"]
+    -- atoms
+    let atoms := ft.ctors.filter fun c => c.name != a.op && c.name != a.unit
+    let mut atomText := s!"inductive _root_.{S}.Atom where\n"
+    for c in atoms do
+      let bs := (List.range c.args.size).map fun j => s!"({varName j} : {c.user[j]!})"
+      atomText := atomText ++ s!"  | {c.name.getString!} {" ".intercalate bs}\n"
+    cmds := cmds.push atomText
+    let atomAlts := String.join (atoms.toList.map fun c =>
+      let xs := String.join ((List.range c.args.size).map (s!" {varName ·}"))
+      s!"\n  | .{c.name.getString!}{xs} => {str (userName c.name)}{xs}")
+    cmds := cmds.push s!"def _root_.{S}.Atom.val : {S}.Atom → {S}{atomAlts}"
+    -- the view on free terms
+    let wrap (c : Ctor) (j : Nat) : String :=
+      match isFree c.args[j]! with
+      | some f => s!"(Quot.mk {rel f} {varName j})"
+      | none => varName j
+    let toAlts := String.join (ft.ctors.toList.map fun c =>
+      let xs := String.join ((List.range c.args.size).map (s!" {varName ·}"))
+      if c.name == a.unit then s!"\n  | .{c.name.getString!} => 0"
+      else if c.name == a.op then s!"\n  | .{c.name.getString!} x0 x1 => {S}.toMS x0 + {S}.toMS x1"
+      else s!"\n  | .{c.name.getString!}{xs} => \{{S}.Atom.{c.name.getString!}{String.join ((List.range c.args.size).map (s!" {wrap c ·}"))}}")
+    cmds := cmds.push s!"def _root_.{S}.toMS : {str a.sort} → Multiset {S}.Atom{toAlts}"
+    let opN := a.op.getString!
+    let respAlts := String.join (ft.ctors.toList.map fun c =>
+      String.join ((List.range c.args.size).filterMap fun j =>
+        (isFree c.args[j]!).map fun f =>
+          if c.name == a.op then s!"\n  | _, _, .{opN}_{j} h => by simp [{S}.toMS, {S}.toMS_respects h]"
+          else if f == a.sort then s!"\n  | _, _, .{c.name.getString!}_{j} h => by simp [{S}.toMS, Quot.sound h]"
+          else s!"\n  | _, _, .{c.name.getString!}_{j} h => by simp [{S}.toMS, Quot.sound h]"))
+    cmds := cmds ++ #[
+      s!"theorem _root_.{S}.toMS_respects : \{a b : {str a.sort}} → {rel a.sort} a b → {S}.toMS a = {S}.toMS b\n" ++
+      s!"  | _, _, .assoc .. => by simp [{S}.toMS, Multiset.add_assoc]\n" ++
+      s!"  | _, _, .comm .. => by simp [{S}.toMS, Multiset.add_comm]\n" ++
+      s!"  | _, _, .unit .. => by simp [{S}.toMS]" ++ respAlts,
+      s!"/-- The multiset of atoms of a value. -/\n" ++
+      s!"def _root_.{S}.toMultiset : {S} → Multiset {S}.Atom := Quot.lift {S}.toMS fun _ _ h => {S}.toMS_respects h",
+      s!"def _root_.{S}.addAtom (x : {S}.Atom) (a : {S}) : {S} := {u} x.val a",
+      s!"instance : LeftCommutative {S}.addAtom :=\n" ++
+      s!"  ⟨fun x y a => by simp only [{S}.addAtom]; rw [← {S}.union_assoc, {S}.union_comm x.val, {S}.union_assoc]⟩",
+      s!"/-- The value of a multiset of atoms: their union. -/\n" ++
+      s!"def _root_.{S}.ofMultiset (m : Multiset {S}.Atom) : {S} := Multiset.foldr {S}.addAtom {e} m",
+      s!"@[simp] theorem _root_.{S}.toMultiset_{a.unit.getString!} : {S}.toMultiset {e} = 0 := rfl",
+      s!"@[simp] theorem _root_.{S}.toMultiset_{opN} (a b : {S}) :\n" ++
+      s!"    {S}.toMultiset ({u} a b) = {S}.toMultiset a + {S}.toMultiset b := by\n" ++
+      s!"  induction a using Quot.ind; induction b using Quot.ind; rfl"]
+    for c in atoms do
+      let xs := String.join ((List.range c.args.size).map (s!" {varName ·}"))
+      let bs := (List.range c.args.size).map fun j => s!"({varName j} : {c.user[j]!})"
+      let inds := String.join ((List.range c.args.size).filterMap fun j =>
+        (isFree c.args[j]!).map fun _ => s!"induction {varName j} using Quot.ind; ")
+      cmds := cmds.push (s!"@[simp] theorem _root_.{S}.toMultiset_{c.name.getString!} {" ".intercalate bs} :\n" ++
+        s!"    {S}.toMultiset ({str (userName c.name)}{xs}) = \{{S}.Atom.{c.name.getString!}{xs}} := by\n" ++
+        s!"  {inds}rfl")
+    let ofAlts := String.join (ft.ctors.toList.map fun c =>
+      let xs := String.join ((List.range c.args.size).map (s!" {varName ·}"))
+      if c.name == a.unit then s!"\n  | .{c.name.getString!} => rfl"
+      else if c.name == a.op then
+        s!"\n  | .{opN} x0 x1 => by rw [{S}.toMS, {S}.ofMultiset_add, {S}.ofMultiset_toMS x0, {S}.ofMultiset_toMS x1]; rfl"
+      else s!"\n  | .{c.name.getString!}{xs} => by simp [{S}.toMS, {S}.ofMultiset, {S}.addAtom, {S}.Atom.val, {S}.union_unit]; rfl")
+    cmds := cmds ++ #[
+      s!"theorem _root_.{S}.ofMultiset_add (m n : Multiset {S}.Atom) :\n" ++
+      s!"    {S}.ofMultiset (m + n) = {u} ({S}.ofMultiset m) ({S}.ofMultiset n) := by\n" ++
+      s!"  induction m using Multiset.induction_on with\n" ++
+      s!"  | empty => simp [{S}.ofMultiset, {S}.unit_union]\n" ++
+      s!"  | cons x m ih =>\n" ++
+      s!"    simp only [Multiset.cons_add, {S}.ofMultiset, Multiset.foldr_cons, {S}.addAtom] at ih ⊢\n" ++
+      s!"    rw [ih, {S}.union_assoc]",
+      s!"theorem _root_.{S}.ofMultiset_toMS : (a : {str a.sort}) → {S}.ofMultiset ({S}.toMS a) = Quot.mk {rel a.sort} a" ++ ofAlts,
+      s!"theorem _root_.{S}.ofMultiset_toMultiset (a : {S}) : {S}.ofMultiset ({S}.toMultiset a) = a := by\n" ++
+      s!"  induction a using Quot.ind with\n" ++
+      s!"  | mk a => exact {S}.ofMultiset_toMS a",
+      s!"theorem _root_.{S}.ext_iff \{a b : {S}} : a = b ↔ {S}.toMultiset a = {S}.toMultiset b :=\n" ++
+      s!"  ⟨congrArg _, fun h => by rw [← {S}.ofMultiset_toMultiset a, h, {S}.ofMultiset_toMultiset]⟩",
+      s!"theorem _root_.{S}.toMultiset_val : (x : {S}.Atom) → {S}.toMultiset x.val = \{x}" ++
+        String.join (atoms.toList.map fun c => s!"\n  | .{c.name.getString!} .. => {S}.toMultiset_{c.name.getString!} .."),
+      s!"theorem _root_.{S}.toMultiset_ofMultiset (m : Multiset {S}.Atom) : {S}.toMultiset ({S}.ofMultiset m) = m := by\n" ++
+      s!"  induction m using Multiset.induction_on with\n" ++
+      s!"  | empty => rfl\n" ++
+      s!"  | cons x m ih =>\n" ++
+      s!"    simp only [{S}.ofMultiset, Multiset.foldr_cons, {S}.addAtom] at ih ⊢\n" ++
+      s!"    rw [{S}.toMultiset_{opN}, {S}.toMultiset_val, ih, Multiset.singleton_add]",
+      s!"/-- The atom of a value that is a single atom. -/\n" ++
+      s!"noncomputable def _root_.{S}.unbuildAtom (a : {S}) : Option {S}.Atom :=\n" ++
+      s!"  open Classical in if h : ∃ x, {S}.toMultiset a = \{x} then some h.choose else none",
+      s!"theorem _root_.{S}.unbuildAtom_val (x : {S}.Atom) : {S}.unbuildAtom x.val = some x := by\n" ++
+      s!"  have h : ∃ y, {S}.toMultiset x.val = \{y} := ⟨x, {S}.toMultiset_val x⟩\n" ++
+      s!"  rw [{S}.unbuildAtom, dif_pos h]\n" ++
+      s!"  exact congrArg some (Multiset.singleton_inj.1 (h.choose_spec.symm.trans ({S}.toMultiset_val x)))"]
+  -- 5. views of the other sorts: their constructors, read off a value
+  for ft in frees do
+    if acus.any (·.sort == ft.name) then continue
+    let X := str (userName ft.name)
+    let mut viewText := s!"inductive _root_.{X}.View where\n"
+    for c in ft.ctors do
+      let bs := (List.range c.args.size).map fun j => s!"({varName j} : {c.user[j]!})"
+      viewText := viewText ++ s!"  | {c.name.getString!} {" ".intercalate bs}\n"
+    cmds := cmds.push viewText
+    let wrap (c : Ctor) (j : Nat) : String :=
+      match isFree c.args[j]! with
+      | some f => s!"(Quot.mk {rel f} {varName j})"
+      | none => varName j
+    let alts := String.join (ft.ctors.toList.map fun c =>
+      let xs := String.join ((List.range c.args.size).map (s!" {varName ·}"))
+      s!"\n  | .{c.name.getString!}{xs} => {X}.View.{c.name.getString!}{String.join ((List.range c.args.size).map (s!" {wrap c ·}"))}")
+    cmds := cmds.push s!"def _root_.{X}.viewFree : {str ft.name} → {X}.View{alts}"
+    let respAlts := String.join (ft.ctors.toList.map fun c =>
+      String.join ((List.range c.args.size).filterMap fun j =>
+        (isFree c.args[j]!).map fun _ =>
+          s!"\n  | _, _, .{c.name.getString!}_{j} h => by simp [{X}.viewFree, Quot.sound h]"))
+    let header := s!"theorem _root_.{X}.viewFree_respects : \{a b : {str ft.name}} → {rel ft.name} a b → {X}.viewFree a = {X}.viewFree b"
+    cmds := cmds.push (if respAlts.isEmpty then header ++ " := fun h => nomatch h" else header ++ respAlts)
+    cmds := cmds.push (s!"/-- The constructor of a value, with its arguments. -/\n" ++
+      s!"def _root_.{X}.toView : {X} → {X}.View := Quot.lift {X}.viewFree fun _ _ h => {X}.viewFree_respects h")
+    for c in ft.ctors do
+      let xs := String.join ((List.range c.args.size).map (s!" {varName ·}"))
+      let bs := (List.range c.args.size).map fun j => s!"({varName j} : {c.user[j]!})"
+      let inds := String.join ((List.range c.args.size).filterMap fun j =>
+        (isFree c.args[j]!).map fun _ => s!"induction {varName j} using Quot.ind; ")
+      cmds := cmds.push (s!"@[simp] theorem _root_.{X}.toView_{c.name.getString!} {" ".intercalate bs} :\n" ++
+        s!"    {X}.toView ({str (userName c.name)}{xs}) = {X}.View.{c.name.getString!}{xs} := by\n" ++
+        s!"  {inds}rfl")
+  return cmds
+
+syntax (name := quotientModel) "#quotient_model " ident+ (" acu " (ident ident)+)? : command
+
+@[command_elab quotientModel] def elabQuotientModel : CommandElab := fun stx => do
+  let `(#quotient_model $types* $[acu $[$ops $units]*]?) := stx | throwUnsupportedSyntax
+  let cmds ← liftTermElabM do
+    let names ← types.mapM fun t => realizeGlobalConstNoOverloadWithInfo t
+    let frees ← names.mapM fun n => (readFree names n : MetaM FreeType)
+    let mut acus : Array Acu := #[]
+    if let some ops := ops then
+      for (o, u) in ops.zip (units.getD #[]) do
+        let on ← realizeGlobalConstNoOverloadWithInfo o
+        let un ← realizeGlobalConstNoOverloadWithInfo u
+        let some (.ctorInfo ci) := (← getEnv).find? on | throwError "quotient_model: {on} is not a constructor"
+        acus := acus.push { op := on, unit := un, sort := ci.induct }
+    generate frees acus
+  for c in cmds do
+    match Parser.runParserCategory (← getEnv) `command c with
+    | .ok s => elabCommand s
+    | .error err => throwError "quotient_model: cannot parse the generated\n{c}\n{err}"
+
+end QuotientModel
