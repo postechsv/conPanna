@@ -1,5 +1,54 @@
 # TODO
 
+## Next: a cheaper kernel check of an ACU basis (2026-12-02)
+
+**Goal.** Make the kernel's check of an ACU step scale with the size of the solution basis,
+not with the size of the search box, without trusting anything new.
+
+**Why.** For each ACU step the checker recomputes the basis (the minimal admissible solutions
+of the step's equation) by enumerating every vector whose entries sum to at most 2M, where M
+is the largest multiplicity. That is (n + 2M choose n) vectors for n unknowns. It is the main
+cost of large certificates: one step with 9 unknowns took 18 s and several GB in the kernel.
+
+**Idea.** Search like Contejean–Devie, and let the certificate's basis prune the search:
+
+1. *Balanced paths.* Build vectors one unit at a time, keeping the running balance (left side
+   minus right side) between −M and M: add to a positive-coefficient position while the
+   balance is ≤ 0, else to a negative one. Every minimal solution is reached this way.
+2. *Pruning by the supplied basis.* Cut a branch as soon as its vector is ≥ some vector of the
+   certificate's basis: any extension is larger, so it cannot be a new minimal solution.
+
+The kernel then checks: (a) each supplied vector is an admissible minimal solution, and (b) the
+pruned search finds no admissible solution outside the supplied basis.
+
+**Measured** (Python prototype; vectors visited, worst of 5 random equations per row):
+
+| unknowns | M | today (box) | balanced paths | + pruning | basis size |
+|---|---|---|---|---|---|
+| 6 | 3 | 924 | 126 | 28 | 12 |
+| 9 | 4 | 24,310 | 3,109 | 120 | 53 |
+| 10 | 6 | 646,646 | 46,378 | 97 | 32 |
+| 12 | 4 | 125,970 | 11,835 | 329 | 141 |
+| 12 | 6 | 2,704,156 | 297,089 | 450 | 126 |
+
+On the 108 ACU steps of fuzz certificates (all small), the balanced search found exactly the
+checker's basis every time and visited 8–16% of the box. With pruning, the work is about 2–4×
+the basis size.
+
+**Correctness argument.**
+- Reachability: every minimal solution lies on a balanced path. This is the argument of
+  `Reflect/MinimalBound.lean` (the balance stays in (−M, M]).
+- Pruning is safe: if a prefix `p` of a minimal solution `m` satisfied `p ≥ b` for a supplied
+  `b`, then `b ≤ m`, so `b = m` by minimality, and `m` is supplied already.
+
+**Tasks.**
+- [ ] Write the pruned balanced-path search as a checker function (`Check.lean`).
+- [ ] Prove its completeness: reachability (reuse `MinimalBound.lean`) and the pruning lemma.
+- [ ] Use it in the ACU rule's check instead of the box enumeration; the rule itself does not
+      change.
+- [ ] Pass the certificate's basis from `certify_comp` (certificates already carry it).
+- [ ] Measure kernel time and memory on `tests/fuzzlean/` and on large synthetic steps.
+
 ## Certification integration constraint: preserve on every next step
 
 - Input is `(E₀, B, Σ)`; Lean already has Σ from the earlier native Maude call.
