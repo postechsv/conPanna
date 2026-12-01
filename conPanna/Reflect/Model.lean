@@ -91,23 +91,23 @@ def mkTbl (st : Dumper.State) : MetaM Tbl := do
       | .quot user none =>
         -- a generated sort without equations at the top: read the constructor off its view
         let nctors := (st.ops.filter (·.result == o.result)).size
-        let wild := if nctors > 1 then " | _ => none" else ""
-        let f := s!"(fun v : {user}.Internal.View => match v with | .{c} {" ".intercalate as} => some {tupleText as}{wild})"
+        let wild := if nctors > 1 then " | _ => Option.none" else ""
+        let f := s!"(fun v : {user}.Internal.View => match v with | .{c} {" ".intercalate as} => Option.some {tupleText as}{wild})"
         pure { maude := o.name, args, res, build, unbuild := s!"fun y => {f} ({user}.Internal.toView y)",
                pat := s!".{c} ..", viewFn := f, viewLemma := s!"{user}.Internal.toView_{c}",
                sizeLaw := s!"fun a => {user}.Internal.sizeOf_{c}{argComps}" }
       | .quot user (some _) =>
         -- an atom of an ACU sort: read it off a single-atom value
-        let f := s!"(fun v : Option {user}.Atom => match v with | some (.{c} {" ".intercalate as}) => some {tupleText as} | _ => none)"
+        let f := s!"(fun v : Option {user}.Atom => match v with | Option.some (.{c} {" ".intercalate as}) => Option.some {tupleText as} | _ => Option.none)"
         pure { maude := o.name, args, res, build, unbuild := s!"fun y => {f} ({user}.Internal.unbuildAtom y)",
-               pat := s!"some (.{c} ..)", viewFn := f, viewLemma := s!"{user}.Internal.unbuildAtom_{c}",
+               pat := s!"Option.some (.{c} ..)", viewFn := f, viewLemma := s!"{user}.Internal.unbuildAtom_{c}",
                sizeLaw := s!"fun a => {user}.Internal.sizeOf_{c}{argComps}" }
       | _ =>
         let some (.ctorInfo ci) := env.find? ctor | throwError "reflect: {ctor} is not a constructor"
         let some (.inductInfo ii) := env.find? ci.induct | throwError "reflect: {ctor}"
-        let wild := if ii.ctors.length > 1 then " | _ => none" else ""
+        let wild := if ii.ctors.length > 1 then " | _ => Option.none" else ""
         pure { maude := o.name, args, res, build,
-               unbuild := s!"fun y => match y with | {ctor} {" ".intercalate as} => some {tupleText as}{wild}",
+               unbuild := s!"fun y => match y with | {ctor} {" ".intercalate as} => Option.some {tupleText as}{wild}",
                pat := s!"{ctor} .." }
     t := { t with ctorOf := t.ctorOf.insert ctor t.ops.size, opIdx := t.opIdx.insert o.name t.ops.size,
                   ops := t.ops.push info }
@@ -115,8 +115,8 @@ def mkTbl (st : Dumper.State) : MetaM Tbl := do
     match s.kind with
     | .nat =>
       let n ← sidx s.name
-      let z : OpInfo := { maude := "0", args := #[], res := n, build := "fun _ => Nat.zero", unbuild := "fun y => match y with | 0 => some () | _ => none", pat := "0", weight := 0 }
-      let sc : OpInfo := { maude := "s_", args := #[n], res := n, build := "fun x => Nat.succ x", unbuild := "fun y => match y with | n + 1 => some n | _ => none", pat := "_ + 1",
+      let z : OpInfo := { maude := "0", args := #[], res := n, build := "fun _ => Nat.zero", unbuild := "fun y => match y with | 0 => Option.some () | _ => Option.none", pat := "0", weight := 0 }
+      let sc : OpInfo := { maude := "s_", args := #[n], res := n, build := "fun x => Nat.succ x", unbuild := "fun y => match y with | n + 1 => Option.some n | _ => Option.none", pat := "_ + 1",
                            sizeLaw := "fun x => Nat.add_comm x 1" }
       for o in [z, sc] do
         t := { t with opIdx := t.opIdx.insert o.maude t.ops.size }
@@ -124,7 +124,7 @@ def mkTbl (st : Dumper.State) : MetaM Tbl := do
     | .bool =>
       let b ← sidx s.name
       for v in ["true", "false"] do
-        let o : OpInfo := { maude := v, args := #[], res := b, build := s!"fun _ => {v}", unbuild := s!"fun y => match y with | {v} => some () | _ => none", pat := v }
+        let o : OpInfo := { maude := v, args := #[], res := b, build := s!"fun _ => {v}", unbuild := s!"fun y => match y with | {v} => Option.some () | _ => Option.none", pat := v }
         t := { t with opIdx := t.opIdx.insert v t.ops.size }
         t := { t with ops := t.ops.push o }
     | .quot user bag =>

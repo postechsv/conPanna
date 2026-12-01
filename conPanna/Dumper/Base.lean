@@ -150,15 +150,20 @@ def collect (root : Expr) : M Unit := do
     set { st with todo := st.todo.pop }
     ctorsOf c
 
-/-- Make operator names unique, and check them against Maude's reserved names. Constructors
-of different sorts may share a name (Maude accepts this for unrelated sorts, but here a name
-identifies its operator): such names are qualified with their sort, `name-Sort`. -/
+/-- Make operator names unique and distinct from Maude's own. Constructors of different sorts
+may share a name (Maude accepts this for unrelated sorts, but here a name identifies its
+operator), and a constructor may be named like a Maude built-in (`none`, `true`): such names
+are qualified with their sort, `name-Sort`. -/
 def finish : M Unit := do
   let orig := (← get).ops
   let shared (n : String) : Bool :=
     orig.any fun o => o.origin != "" && o.name == n &&
       orig.any fun o' => o'.origin != "" && o'.name == n && o'.result != o.result
-  let rename (n sort : String) : String := if shared n then s!"{n}-{sort}" else n
+  -- Maude's own names (its built-in constructors) are qualified too
+  let reserved := ["0", "s_", "true", "false", "none", "__"]
+  let rename (n sort : String) : String :=
+    if shared n || (reserved.contains n && orig.any (fun o => o.origin != "" && o.name == n)) then
+      s!"{n}-{sort}" else n
   let ops := orig.map fun o =>
     let attrs := match o.attrs.splitOn "id: " with
       | [pre, u] => pre ++ "id: " ++ rename u o.result

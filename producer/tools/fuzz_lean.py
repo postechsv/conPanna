@@ -31,6 +31,11 @@ structure Sys3 where
   p : Bag
   q : Bag
   r : Bag
+structure Sys4 where
+  p : Bag
+  q : Bag
+  r : Bag
+  s : Bag
 end FuzzFLAT
 
 namespace FuzzCHAM
@@ -47,6 +52,11 @@ structure Sys3 where
   p : Sol
   q : Sol
   r : Sol
+structure Sys4 where
+  p : Sol
+  q : Sol
+  r : Sol
+  s : Sol
 end FuzzCHAM
 
 namespace FuzzBOXED
@@ -67,6 +77,11 @@ structure Sys3 where
   p : Bag
   q : Bag
   r : Bag
+structure Sys4 where
+  p : Bag
+  q : Bag
+  r : Bag
+  s : Bag
 end FuzzBOXED
 
 namespace FuzzTWO
@@ -88,6 +103,11 @@ structure Sys3 where
   p : Proc
   q : Proc
   r : Proc
+structure Sys4 where
+  p : Proc
+  q : Proc
+  r : Proc
+  s : Proc
 end FuzzTWO
 
 namespace FuzzNUMS
@@ -104,11 +124,47 @@ structure Sys3 where
   p : Bag
   q : Bag
   r : Bag
+structure Sys4 where
+  p : Bag
+  q : Bag
+  r : Bag
+  s : Bag
 end FuzzNUMS
+
+namespace FuzzCONF
+namespace Free
+mutual
+inductive Bag where
+  | none | p (n : Nat) | q (P : Pot) | bu (x y : Bag)
+inductive Pot where
+  | nil | m (n : Nat) | r (B : Bag) | su (x y : Pot)
+end
+end Free
+attribute [assoc, comm, id Free.Bag.none] Free.Bag.bu
+attribute [assoc, comm, id Free.Pot.nil] Free.Pot.su
+#quotient_model
+structure Conf where
+  b : Bag
+  p : Pot
+  n : Nat
+abbrev conf (b : Bag) (p : Pot) (n : Nat) : Conf := ⟨b, p, n⟩
+structure Sys2 where
+  p : Conf
+  q : Conf
+structure Sys3 where
+  p : Conf
+  q : Conf
+  r : Conf
+structure Sys4 where
+  p : Conf
+  q : Conf
+  r : Conf
+  s : Conf
+end FuzzCONF
 """
 
 LEAN_SORT = {"Num": "Nat"}
-ACU = {"union", "par", "plus"}
+ACU = {"union", "par", "plus", "bu", "su"}
 
 
 def lean(t):
@@ -137,6 +193,9 @@ def tupty(xs):
 
 
 def main():
+    if sys.argv[1] == "--wide":
+        fuzz.WIDE = True
+        del sys.argv[1]
     if sys.argv[1] == "--from":
         import test_udf
         saved = [test_udf.problem(f.read_text()) for f in sorted(pathlib.Path(sys.argv[2]).glob("*.maude"))]

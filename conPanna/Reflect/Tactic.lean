@@ -184,7 +184,10 @@ def steps (t : Tbl) (udf : Udf) (ids ans : Array String) (vars : Std.HashMap Str
             | some g, some h => g != h
             | _, _ => false }
       let basis := (kw a ":basis").get!.items.toList.map fun v => v.items.toList.map (·.nat!)
-      let ours (k : Nat) : Option Nat := sh.basis.idxOf? basis[k]!
+      -- the checker's basis is the certificate's in lexicographic order (the order in which
+      -- it enumerates the solutions); the kernel computes it again and checks it
+      let checkerBasis := basis.mergeSort fun u v => !decide (v < u)
+      let ours (k : Nat) : Option Nat := checkerBasis.idxOf? basis[k]!
       -- each producer selection: its elements as the checker's (in the producer's order,
       -- which fixes the order of the pending equations), its new variables, its premise
       let given ← ((kw a ":selections").get!.items.toList.zip ps).mapM fun (sel, p) => do
@@ -195,7 +198,7 @@ def steps (t : Tbl) (udf : Udf) (ids ans : Array String) (vars : Std.HashMap Str
       let selTy ← mkAppM ``Prod #[← mkAppM ``List #[mkConst ``Nat], ← mkAppM ``List #[mkConst ``Nat]]
       let mut sels : Array Expr := #[]
       let mut prem : Array Nat := #[]
-      for C in sh.selections do
+      for C in sh.selectionsOf checkerBasis do
         let some (S', zs, p) := given.find? fun (S', _, _) => S'.length == C.length && S'.all C.contains
           | throwError "reflect: no premise for selection {C}"
         sels := sels.push (← mkAppM ``Prod.mk #[← natList S', ← natList zs])

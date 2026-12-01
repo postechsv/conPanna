@@ -264,16 +264,16 @@ def generate (frees : Array FreeType) (acus : Array Acu) : MetaM (Array String) 
       s!"    rw [{S}.toMultiset_{opN}, {S}.toMultiset_val, ih, Multiset.singleton_add]",
       s!"/-- The atom of a value that is a single atom. -/\n" ++
       s!"noncomputable def _root_.{S}.Internal.unbuildAtom (a : {S}) : Option {S}.Atom :=\n" ++
-      s!"  open Classical in if h : ∃ x, {S}.toMultiset a = \{x} then some h.choose else none",
+      s!"  open Classical in if h : ∃ x, {S}.toMultiset a = \{x} then Option.some h.choose else Option.none",
       s!"theorem _root_.{S}.Internal.unbuildAtom_val (x : {S}.Atom) : {S}.Internal.unbuildAtom x.val = some x := by\n" ++
       s!"  have h : ∃ y, {S}.toMultiset x.val = \{y} := ⟨x, {S}.toMultiset_val x⟩\n" ++
       s!"  rw [{S}.Internal.unbuildAtom, dif_pos h]\n" ++
-      s!"  exact congrArg some (Multiset.singleton_inj.1 (h.choose_spec.symm.trans ({S}.toMultiset_val x)))"]
+      s!"  exact congrArg Option.some (Multiset.singleton_inj.1 (h.choose_spec.symm.trans ({S}.toMultiset_val x)))"]
     for c in atoms do
       let xs := String.join ((List.range c.args.size).map (s!" {varName ·}"))
       let bs := (List.range c.args.size).map fun j => s!"({varName j} : {c.user[j]!})"
       cmds := cmds.push (s!"@[simp] theorem _root_.{S}.Internal.unbuildAtom_{c.name.getString!} {" ".intercalate bs} :\n" ++
-        s!"    {S}.Internal.unbuildAtom ({str (userName c.name)}{xs}) = some ({S}.Atom.{c.name.getString!}{xs}) :=\n" ++
+        s!"    {S}.Internal.unbuildAtom ({str (userName c.name)}{xs}) = Option.some ({S}.Atom.{c.name.getString!}{xs}) :=\n" ++
         s!"  {S}.Internal.unbuildAtom_val ({S}.Atom.{c.name.getString!}{xs})")
   -- 5. views of the other sorts: their constructors, read off a value
   for ft in frees do

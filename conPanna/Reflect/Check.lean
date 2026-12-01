@@ -246,6 +246,15 @@ def selections : List (List Nat) :=
   (covers (ks.filter fun k => !(marks k).isEmpty) marks sh.nonVarPositions.length
     sh.nonVarPositions).map (ks.filter (fun k => (marks k).isEmpty) ++ ·)
 
+/-- The selections over a given basis `B` (as `selections` over `basis`). Not used by the
+checker: the tactic orders a certificate's selections by it, from the certificate's basis,
+without enumerating the solutions. -/
+def selectionsOf (B : List (List Nat)) : List (List Nat) :=
+  let marks (k : Nat) := sh.marked (nthD B k [])
+  let ks := List.range B.length
+  (covers (ks.filter fun k => !(marks k).isEmpty) marks sh.nonVarPositions.length
+    sh.nonVarPositions).map (ks.filter (fun k => (marks k).isEmpty) ++ ·)
+
 end Dio
 
 /-! ## ACU-solve -/

@@ -46,3 +46,18 @@ fmod NUMS is
   op c : Num Num -> Bag [ctor] .
   op union : Bag Bag -> Bag [ctor assoc comm id: empty] .
 endfm
+
+fmod CONF is
+  sorts Conf Bag Pot Num .
+  op z : -> Num [ctor] .
+  op s : Num -> Num [ctor] .
+  op conf : Bag Pot Num -> Conf [ctor] .
+  op none : -> Bag [ctor] .
+  op p : Num -> Bag [ctor] .
+  op q : Pot -> Bag [ctor] .
+  op bu : Bag Bag -> Bag [ctor assoc comm id: none] .
+  op nil : -> Pot [ctor] .
+  op m : Num -> Pot [ctor] .
+  op r : Bag -> Pot [ctor] .
+  op su : Pot Pot -> Pot [ctor assoc comm id: nil] .
+endfm
