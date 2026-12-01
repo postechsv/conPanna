@@ -320,7 +320,7 @@ class Deriv:
                     return "acu", sig.acu_op(t)
                 op = sig.acu_op(t)
                 if op is None or any(a != v and occurs(v, a) for a in sig.elems(t, op)):
-                    return "occurs", None
+                    return "clash", None             # an occurs check: sizes cannot balance
                 return "acu", op
         op = sig.acu_op(l) or sig.acu_op(r)
         if op:
@@ -346,7 +346,7 @@ class Deriv:
             k, v = kinds[i]
             l, r = E[i]
             rest = E[:i] + E[i + 1:]
-            if k in ("clash", "occurs", "ground"):
+            if k == "clash":
                 return self.step(k, f":eq {i}")[0]
             if k == "delete":
                 st = self.step(k, f":eq {i}")

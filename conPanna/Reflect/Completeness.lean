@@ -92,14 +92,6 @@ theorem run_sound (hM : M.Lawful) (c : Cert) (as : List (LAns M c.sh))
         exact absurd (app_inj hM hfx hfy).1 h
       · -- sizes that cannot balance
         exact (sizeClash_sound hM h hv1 hv2).elim
-  | ground i =>
-    cases hE : nth E i with
-    | none => simp [hE] at h
-    | some lr =>
-      obtain ⟨l, r⟩ := lr
-      simp only [hE] at h
-      obtain ⟨v, hv1, hv2⟩ := hsol.2 _ (mem_of_nth hE)
-      exact (refute_sound hM h v hv1 hv2).elim
   | elim i x p =>
     cases hE : nth E i with
     | none => simp [hE] at h

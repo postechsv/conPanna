@@ -489,31 +489,6 @@ theorem evalL_zip {ρ : M.Valuation} : ∀ {as bs : List Term} {xs : List M.Val}
     · exact ⟨x, hx, hy1⟩
     · exact evalL_zip hxs hys e he
 
-mutual
-theorem refute_sound (hM : M.Lawful) {ρ : M.Valuation} :
-    ∀ {l r : Term}, refute l r = true → ∀ v, M.eval ρ l = some v → M.eval ρ r = some v → False
-  | .app f as, .app g bs, h, v, hl, hr => by
-    obtain ⟨xs, hxs, hf⟩ := eval_app_some hl
-    obtain ⟨ys, hys, hg⟩ := eval_app_some hr
-    obtain ⟨rfl, rfl⟩ := app_inj hM hf hg
-    simp only [refute, bne_self_eq_false, Bool.false_or, Bool.and_eq_true] at h
-    exact refuteL_sound hM h.2 xs hxs hys
-  | .var _, _, h, _, _, _ | .acu _ _, _, h, _, _, _ | .app _ _, .var _, h, _, _, _
-  | .app _ _, .acu _ _, h, _, _, _ => by simp [refute] at h
-theorem refuteL_sound (hM : M.Lawful) {ρ : M.Valuation} :
-    ∀ {as bs : List Term}, refuteL as bs = true → ∀ xs, M.evalL ρ as = some xs → M.evalL ρ bs = some xs → False
-  | a :: as, b :: bs, h, xs, ha, hb => by
-    obtain ⟨x, xs', rfl, hx, hxs⟩ := evalL_cons_some ha
-    obtain ⟨y, ys', hy, hy1, hys⟩ := evalL_cons_some hb
-    simp only [List.cons.injEq] at hy
-    obtain ⟨rfl, rfl⟩ := hy
-    simp only [refuteL, Bool.or_eq_true] at h
-    rcases h with h | h
-    · exact refute_sound hM h x hx hy1
-    · exact refuteL_sound hM h xs' hxs hys
-  | [], _, h, _, _, _ | _ :: _, [], h, _, _, _ => by simp [refuteL] at h
-end
-
 /-- A constructor term of a bag sort is a single atom. -/
 theorem eval_atom (hM : M.Lawful) {f : Nat} {A : AcuOp M.T} (hA : M.acu? f = some A)
     {ρ : M.Valuation} {g : Nat} {ts : List Term} {y : M.T A.bag}

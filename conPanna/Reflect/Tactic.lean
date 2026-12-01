@@ -140,8 +140,7 @@ def steps (t : Tbl) (udf : Udf) (ids ans : Array String) (vars : Std.HashMap Str
     match st.rule with
     | "delete" => return mkApp2 (C `delete) (nat eq) (nat ps[0]!)
     | "decomp" => return mkApp2 (C `decomp) (nat eq) (nat ps[0]!)
-    | "clash" | "occurs" => return mkApp (C `clash) (nat eq)
-    | "ground" => return mkApp (C `ground) (nat eq)
+    | "clash" => return mkApp (C `clash) (nat eq)
     | "elim" =>
       let (x, _) ← vidx ((kw a ":var").get!.atom!)
       return mkApp3 (C `elim) (nat eq) (nat x) (nat ps[0]!)

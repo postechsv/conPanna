@@ -10,7 +10,7 @@ The certification rules, in this file:
 
 | What | Where |
 |---|---|
-| The rules as certificate data (`delete`, `decomp`, `elim`, `clash`, `ground`, `cover`, `acu`) | `inductive Rule` |
+| The rules as certificate data (`delete`, `decomp`, `elim`, `clash`, `cover`, `acu`, `abstract`) | `inductive Rule` |
 | What each rule checks and which premise states it produces | `run`, one case per rule |
 | ACU-Solve's premises (argument check, basis, selections, new states) | `acuSolve` |
 | ACU-Solve's arithmetic: `Dio(s,t)`, its basis (min Adm) and selections | `Dio`, `Dio.basis`, `Dio.selections` |
@@ -79,7 +79,6 @@ inductive Rule where
   /-- CLASH on equation `i`: different constructors at the top, or sizes that cannot balance
   (`sizeClash`; an occurs check is the case `x = t[x]`). -/
   | clash (i : Nat)
-  | ground (i : Nat)
   /-- `E = []`: the answer `a`, with the binder's variables `w`. -/
   | cover (a : Nat) (w : List Term)
   /-- ACU-Solve on equation `i` at union `f`: the arguments and their multiplicities; per
@@ -127,16 +126,6 @@ def summands (f : Nat) : Term → List Term
 def head? : Term → Option Nat
   | app f _ => some f
   | _ => none
-
--- Refute `l = r` by a position where two constructors differ.
-mutual
-def refute : Term → Term → Bool
-  | app f as, app g bs => f != g || (as.length == bs.length && refuteL as bs)
-  | _, _ => false
-def refuteL : List Term → List Term → Bool
-  | a :: as, b :: bs => refute a b || refuteL as bs
-  | _, _ => false
-end
 
 /-! ## Sizes
 
@@ -403,9 +392,6 @@ def run (c : Cert) : Nat → Nat → List Term → List Eqn → Bool
         (match l, r with
           | app f _, app g _ => f != g
           | _, _ => false) || sizeClash M l r
-      | none => false
-    | some (.ground i) => match nth E i with
-      | some (l, r) => refute l r
       | none => false
     | some (.elim i x p) => match nth E i with
       | some (l, r) =>
