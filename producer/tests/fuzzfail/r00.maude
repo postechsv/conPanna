@@ -1,0 +1,4 @@
+***( ValueError: an alien contains a bag variable of its system (outside UDF 1) )
+load models.maude
+select SHOW .
+red certify('BOXED, eqn('union['B1:Bag, 'box['k['B1:Bag]]], 'a.Bag)) .
