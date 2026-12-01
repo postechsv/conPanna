@@ -127,6 +127,8 @@ structure Op (T : Nat → Type) where
   build : Tup T args → T res
   /-- The arguments of a value built by this constructor. -/
   unbuild : T res → Option (Tup T args)
+  /-- What it adds to the size of a value it builds (1, or 0 for `Nat`'s zero). -/
+  weight : Nat := 1
 
 /-- An ACU operator on the sort `bag`: `T bag ≃ Multiset Atom`. The atoms are the values
 built by the sort's other constructors (all but the operator and its identity); a value is
@@ -147,6 +149,17 @@ structure Model where
   tag : (s : Nat) → T s → Nat
   ops : List (Op T)
   acus : List (AcuOp T)
+  /-- The size of a value (`sizeOf`): a constructor adds its weight to its arguments' sizes,
+  an ACU operator adds its arguments' sizes, its identity has size 0. -/
+  size : (s : Nat) → T s → Nat
+
+/-- The size of a constructor's value from its arguments: the weight `w`, then each argument's
+size added in turn (left to right, as `sizeOf` adds them). -/
+def tupSize {T : Nat → Type} (size : (s : Nat) → T s → Nat) (w : Nat) :
+    (ss : List Nat) → Tup T ss → Nat
+  | [], _ => w
+  | [s], x => w + size s x
+  | s :: s' :: ss, (x, y) => tupSize size (w + size s x) (s' :: ss) y
 
 def AllL {β : Type u} (P : β → Prop) : List β → Prop
   | [] => True
@@ -158,7 +171,7 @@ def AllIdx {β : Type u} (P : Nat → β → Prop) : Nat → List β → Prop
 
 /-- The laws of a model: constructors are injective (`unbuild` inverts `build`) and distinct
 (`tag` tells them apart); an ACU sort is the multisets of its atoms, and each constructor of
-that sort (other than the ACU operator) builds a single atom. -/
+that sort (other than the ACU operator) builds a single atom; sizes add up. -/
 structure Model.Lawful (M : Model) : Prop where
   unbuild : AllL (fun o : Op M.T => ∀ a, o.unbuild (o.build a) = some a) M.ops
   tag : AllIdx (fun i (o : Op M.T) => ∀ a, M.tag o.res (o.build a) = i) 0 M.ops
@@ -167,6 +180,12 @@ structure Model.Lawful (M : Model) : Prop where
     (∀ x y, A.toBag (A.plus x y) = A.toBag x + A.toBag y) ∧ A.toBag A.zero = 0 ∧
     AllL (fun o : Op M.T => ∀ a (y : M.T A.bag),
       (⟨o.res, o.build a⟩ : Σ s, M.T s) = ⟨A.bag, y⟩ → ∃ x, A.toBag y = {x}) M.ops)
+    M.acus
+  /-- Sizes: a constructor adds its weight; an ACU operator adds, its identity is 0. -/
+  size_build : AllL (fun o : Op M.T => ∀ a, M.size o.res (o.build a) = tupSize M.size o.weight o.args a)
+    M.ops
+  size_acu : AllL (fun A : AcuOp M.T =>
+    (∀ x y, M.size A.bag (A.plus x y) = M.size A.bag x + M.size A.bag y) ∧ M.size A.bag A.zero = 0)
     M.acus
 
 namespace Model

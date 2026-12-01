@@ -156,6 +156,13 @@ def steps (t : Tbl) (udf : Udf) (ids ans : Array String) (vars : Std.HashMap Str
           | throwError "reflect: no witness for #{j + 1}"
         ws := ws.push (← term p.items[1]!)
       return mkApp2 (C `cover) (nat ai) (← list termTy ws.toList)
+    | "abstract" =>
+      let (x, _) ← vidx ((kw a ":var").get!.atom!)
+      -- in the checker's normal form, as the state's terms
+      let normT (k : String) : MetaM Expr := do
+        return mkAppN (mkConst ``Reflect.norm) #[t.model, sortsE, ← term (kw a k).get!]
+      return mkAppN (C `abstract) #[nat eq, nat x, ← normT ":term", ← normT ":lhs",
+        ← normT ":rhs", nat ps[0]!]
     | "acu-solve" =>
       let some (f, _) := t.acuName[(kw a ":op").get!.atom!]? | throwError "reflect: unknown ACU operator"
       let i := (kw a ":eqs").get!.items[0]!.nat!
@@ -313,6 +320,13 @@ elab "certify_comp" : tactic => withMainContext do
   for i in [0:sorts.size] do vars := vars.insert s!"X{i + 1}" (i, sorts[i]!)
   for id in ids do
     let some stp := udf.steps[id]? | throwError "certify_comp: no step {id}"
+    if stp.rule == "abstract" then
+      let z := (kw stp.args ":var").get!.atom!
+      let some si := t.sortIdx[(kw stp.args ":sort").get!.atom!]?
+        | throwError "certify_comp: unknown sort in abstract step"
+      if !vars.contains z then
+        vars := vars.insert z (sorts.size, si)
+        sorts := sorts.push si
     if stp.rule == "acu-solve" then
       let some (f, _) := t.acuName[(kw stp.args ":op").get!.atom!]?
         | throwError "certify_comp: unknown ACU operator"

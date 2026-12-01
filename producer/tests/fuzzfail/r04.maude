@@ -1,4 +1,0 @@
-***( leaves not all covered )
-load models.maude
-select SHOW .
-red certify('BOXED, eqn('a.Bag, 'a.Bag)) .

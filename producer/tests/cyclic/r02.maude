@@ -1,0 +1,4 @@
+***( Cyclic ACU problems that once made the producer loop. )
+load models.maude
+select SHOW .
+red certify('BOXED, eqn('union['a.Bag, 'a.Bag, 'Bag1:Bag, 'box['k['Bag1:Bag]]], 'union['Bag1:Bag, 'Bag1:Bag, 'Bag2:Bag, 'box['k['a.Bag]]])) .

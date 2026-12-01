@@ -1,4 +1,0 @@
-***( ValueError: cannot reduce Maude's union system to the calculus's )
-load models.maude
-select SHOW .
-red certify('BOXED, eqn('union['a.Bag, 'B3:Bag, 'B2:Bag, 'box['k['B2:Bag]]], 'a.Bag) ;; eqn('B3:Bag, 'union['B2:Bag, 'a.Bag]) ;; eqn('union['box['k['B1:Bag]], 'B2:Bag], 'union['box['k['B3:Bag]], 'box['k['B1:Bag]]])) .

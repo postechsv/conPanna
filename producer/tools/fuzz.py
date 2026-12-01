@@ -52,7 +52,7 @@ def term(rng, mod, sort, depth, xs):
 def problem(rng):
     mod = rng.choice(list(SIGS))
     sorts = list(SIGS[mod])
-    xs = {s: [f"{s[0]}{i}" for i in range(1, rng.randint(1, 3) + 1)] for s in sorts
+    xs = {s: [f"{s}{i}" for i in range(1, rng.randint(1, 3) + 1)] for s in sorts
           if SIGS[mod][s][0] or rng.random() < 0.5}
     top = sorts[0]
     eqs = [(term(rng, mod, top, 2, xs), term(rng, mod, top, 2, xs)) for _ in range(rng.randint(1, 3))]
@@ -76,8 +76,12 @@ def main():
         mod, eqs = problem(rng)
         signal.alarm(30)
         try:
-            _, st = trace_to_udf.extract(str(MODELS), mod, eqs)
-            if st["leaves"] == st["unifiers"] == st["covered"]:
+            udf, st = trace_to_udf.extract(str(MODELS), mod, eqs)
+            if " occurs " in udf:
+                # the checker has no occurs rule (the tactic maps it to clash, which needs
+                # two constructor terms): Lean rejects this certificate
+                fails["occurs step (Lean rejects)"].append((mod, eqs))
+            elif st["leaves"] == st["unifiers"] == st["covered"]:
                 ok += 1
             else:
                 fails["leaves not all covered"].append((mod, eqs))

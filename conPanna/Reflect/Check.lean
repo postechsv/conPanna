@@ -76,6 +76,8 @@ inductive Rule where
   | delete (i p : Nat)
   | decomp (i p : Nat)
   | elim (i x p : Nat)
+  /-- CLASH on equation `i`: different constructors at the top, or sizes that cannot balance
+  (`sizeClash`; an occurs check is the case `x = t[x]`). -/
   | clash (i : Nat)
   | ground (i : Nat)
   /-- `E = []`: the answer `a`, with the binder's variables `w`. -/
@@ -85,6 +87,9 @@ inductive Rule where
   its new variables; and the step proving each premise. -/
   | acu (f i : Nat) (unk : List Term) (mults : List Int) (sels : List (List Nat × List Nat))
       (ps : List Nat)
+  /-- ABSTRACT on equation `i`: name the subterm `t` by the fresh variable `x`. The equation
+  becomes `l = r` (where `t` is replaced by `x`), and `x = t` is added. -/
+  | abstract (i x : Nat) (t l r : Term) (p : Nat)
 
 /-- A claim about the problem `lhs = rhs` over the context `sh` (variables
 `0 … sh.size - 1`) and its answers: their completeness, or their soundness. -/
@@ -132,6 +137,42 @@ def refuteL : List Term → List Term → Bool
   | a :: as, b :: bs => refute a b || refuteL as bs
   | _, _ => false
 end
+
+/-! ## Sizes
+
+A value's size counts its constructors, each by its weight (`Op.weight`); ACU operators and
+identities count nothing. So a term's size is the sum of its constructors' weights (`wsum`)
+plus its variables' sizes, each as often as the variable occurs (`occ`). -/
+
+mutual
+/-- The weights of a term's constructors, summed. -/
+def wsum : Term → Nat
+  | var _ => 0
+  | app f ts => ((M.op? f).map (·.weight)).getD 0 + wsumL ts
+  | acu _ ts => wsumL ts
+def wsumL : List Term → Nat
+  | [] => 0
+  | t :: ts => wsum t + wsumL ts
+end
+
+mutual
+/-- The variables of a term, with repetitions. -/
+def occ : Term → List Nat
+  | var x => [x]
+  | app _ ts => occL ts
+  | acu _ ts => occL ts
+def occL : List Term → List Nat
+  | [] => []
+  | t :: ts => occ t ++ occL ts
+end
+
+/-- The sizes of `l` and `r` cannot be equal: one side has more weight, and every variable
+occurs on it at least as often as on the other. -/
+def sizeClash (l r : Term) : Bool :=
+  let a := occ l
+  let b := occ r
+  (decide (wsum M r < wsum M l) && b.all fun x => decide (b.count x ≤ a.count x)) ||
+  (decide (wsum M l < wsum M r) && a.all fun x => decide (a.count x ≤ b.count x))
 
 def dot (r : List Int) (v : List Nat) : Int :=
   match r, v with
@@ -358,8 +399,11 @@ def run (c : Cert) : Nat → Nat → List Term → List Eqn → Bool
           run c n p α (as.zip bs ++ E.eraseIdx i)
       | _ => false
     | some (.clash i) => match nth E i with
-      | some (app f _, app g _) => f != g
-      | _ => false
+      | some (l, r) =>
+        (match l, r with
+          | app f _, app g _ => f != g
+          | _, _ => false) || sizeClash M l r
+      | none => false
     | some (.ground i) => match nth E i with
       | some (l, r) => refute l r
       | none => false
@@ -379,6 +423,14 @@ def run (c : Cert) : Nat → Nat → List Term → List Eqn → Bool
         ((List.range A.sh.size).all fun j => A.img.any (occursT j)) &&
         ((List.range w.length).all fun j => tsort M c.sorts (nthD w j (var 0)) == nth A.sh.sorts j) &&
         (α.zip A.img).all fun (t, u) => beq t (norm M c.sorts (subst (nth w) u))
+      | none => false
+    | some (.abstract i x t l' r' p) => match nth E i with
+      | some (l, r) =>
+        let σ := fun y => if y == x then some t else none
+        nth c.sorts x == tsort M c.sorts t && !occursT x t && !(α.any (occursT x)) &&
+          !(E.any fun e => occursT x e.1 || occursT x e.2) && (occursT x l' || occursT x r') &&
+          beq l (norm M c.sorts (subst σ l')) && beq r (norm M c.sorts (subst σ r')) &&
+          run c n p α ((var x, t) :: (l', r') :: E.eraseIdx i)
       | none => false
     | some (.acu f i unk mults sels ps) =>
       match acuSolve M c.sorts α E f i unk mults sels with

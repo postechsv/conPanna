@@ -1,0 +1,4 @@
+***( Cyclic ACU problems that once made the producer loop. )
+load models.maude
+select SHOW .
+red certify('CHAM, eqn('tok.Sol, 'tok.Sol) ;; eqn('Sol2:Sol, 'Sol2:Sol) ;; eqn('union['Sol1:Sol, 'cell['union['tok.Sol, 'Sol1:Sol, 'Sol2:Sol]], 'tok.Sol, 'Sol1:Sol], 'union['Sol2:Sol, 'Sol2:Sol, 'Sol1:Sol])) .

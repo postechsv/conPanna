@@ -1,4 +1,0 @@
-***( ValueError: Maude's union system is weaker than the calculus's )
-load models.maude
-select SHOW .
-red certify('FLAT, eqn('union['a.Bag, 'B1:Bag, 'B2:Bag], 'union['b.Bag, 'B1:Bag]) ;; eqn('a.Bag, 'B2:Bag)) .

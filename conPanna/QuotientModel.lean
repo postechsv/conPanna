@@ -308,6 +308,59 @@ def generate (frees : Array FreeType) (acus : Array Acu) : MetaM (Array String) 
       cmds := cmds.push (s!"@[simp] theorem _root_.{X}.Internal.toView_{c.name.getString!} {" ".intercalate bs} :\n" ++
         s!"    {X}.Internal.toView ({str (userName c.name)}{xs}) = {X}.Internal.View.{c.name.getString!}{xs} := by\n" ++
         s!"  {inds}rfl")
+  -- 6. sizes: on the free types (a constructor adds 1, an ACU operator adds, its identity
+  -- is 0), kept by the relation, lifted; the quotient's `SizeOf`, and a lemma per constructor
+  let isOp (c : Name) : Bool := acus.any (·.op == c)
+  let isUnit (c : Name) : Bool := acus.any (·.unit == c)
+  let sizeF (n : Name) : String := str (userName n ++ `Internal ++ `sizeF)
+  let argSize (c : Ctor) (j : Nat) : String :=
+    match isFree c.args[j]! with
+    | some f => s!"({sizeF f} {varName j})"
+    | none => s!"(sizeOf {varName j})"
+  let mut sizeText := "mutual\n"
+  for ft in frees do
+    sizeText := sizeText ++ s!"noncomputable def _root_.{sizeF ft.name} : {str ft.name} → Nat\n"
+    for c in ft.ctors do
+      let xs := String.join ((List.range c.args.size).map (s!" {varName ·}"))
+      let rhs := if isUnit c.name then "0"
+        else if isOp c.name then s!"{argSize c 0} + {argSize c 1}"
+        else String.join ((List.range c.args.size).map fun j => s!" + {argSize c j}") |> ("1" ++ ·)
+      sizeText := sizeText ++ s!"  | .{c.name.getString!}{xs} => {rhs}\n"
+  cmds := cmds.push (sizeText ++ "end")
+  let mut respText := "mutual\n"
+  for ft in frees do
+    let header := s!"theorem _root_.{sizeF ft.name}_respects : \{a b : {str ft.name}} → {rel ft.name} a b → " ++
+      s!"{sizeF ft.name} a = {sizeF ft.name} b"
+    let mut alts := ""
+    if acus.any (·.sort == ft.name) then
+      alts := alts ++ s!"\n  | _, _, .assoc .. => by simp only [{sizeF ft.name}]; omega" ++
+        s!"\n  | _, _, .comm .. => by simp only [{sizeF ft.name}]; omega" ++
+        s!"\n  | _, _, .unit .. => by simp only [{sizeF ft.name}]; omega"
+    for c in ft.ctors do
+      for j in [0:c.args.size] do
+        let some f := isFree c.args[j]! | continue
+        alts := alts ++ s!"\n  | _, _, .{c.name.getString!}_{j} h => by simp only [{sizeF ft.name}, {sizeF f}_respects h]"
+    respText := respText ++ (if alts.isEmpty then header ++ " := fun h => nomatch h" else header ++ alts) ++ "\n"
+  cmds := cmds.push (respText ++ "end")
+  for ft in frees do
+    let X := str (userName ft.name)
+    cmds := cmds ++ #[
+      s!"/-- The size of a value: its constructors, counted (the ACU operators and identities add
+nothing). -/\n" ++
+      s!"noncomputable def _root_.{X}.Internal.size : {X} → Nat :=\n  Quot.lift {sizeF ft.name} fun _ _ h => {sizeF ft.name}_respects h",
+      s!"noncomputable instance : SizeOf {X} := ⟨{X}.Internal.size⟩"]
+  for ft in frees do
+    let X := str (userName ft.name)
+    for c in ft.ctors do
+      let xs := String.join ((List.range c.args.size).map (s!" {varName ·}"))
+      let bs := (List.range c.args.size).map fun j => s!"({varName j} : {c.user[j]!})"
+      let inds := String.join ((List.range c.args.size).filterMap fun j =>
+        (isFree c.args[j]!).map fun _ => s!"induction {varName j} using Quot.ind; ")
+      let rhs := if isUnit c.name then "0"
+        else if isOp c.name then "sizeOf x0 + sizeOf x1"
+        else String.join ((List.range c.args.size).map fun j => s!" + sizeOf {varName j}") |> ("1" ++ ·)
+      cmds := cmds.push (s!"theorem _root_.{X}.Internal.sizeOf_{c.name.getString!} {" ".intercalate bs} :\n" ++
+        s!"    sizeOf ({str (userName c.name)}{xs}) = {rhs} := by\n  {inds}rfl")
   return cmds
 
 /-! ## The registry: what the tools need to know about a generated sort -/

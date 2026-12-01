@@ -176,6 +176,15 @@ def subst(t, s):
     return A(t.op, tuple(subst(a, s) for a in t.args)) if t.args else t
 
 
+def replace(t, s, x):
+    """t with every occurrence of the subterm s replaced by x."""
+    if t == s:
+        return x
+    if isinstance(t, A):
+        return A(t.op, tuple(replace(a, s, x) for a in t.args))
+    return t
+
+
 def occurs(v, t):
     return any(x == v for x in walk(t))
 
@@ -277,6 +286,7 @@ class Deriv:
         self.used = {v.name for v in variables}
         self.originals = set(variables)
         self.nr_fresh = 0
+        self.own_steps = 0
 
     def fresh(self, op):
         while True:
@@ -300,8 +310,8 @@ class Deriv:
         sig = self.sig
         if l == r:
             return "delete", None
-        if not any(isinstance(x, V) for t in (l, r) for x in walk(t)):
-            return "ground", None                    # ground, and different modulo ACU
+        # a ground equation is decomposed like any other (the checker's GROUND refutes only
+        # two free terms, not ACU ones)
         for v, t in ((l, r), (r, l)):
             if isinstance(v, V):
                 if not occurs(v, t) and (sig.var_op(v) or sig.acu_op(t) is None):
@@ -324,6 +334,11 @@ class Deriv:
             st = self.step("leaf")
             self.leaves.append((alpha, st, self.leaf_id(branch, pos), ren))
             return st[0]
+        # an equation whose sizes cannot balance has no solution: CLASH (as Check.lean's
+        # sizeClash; this is also the occurs check)
+        for i, (l, r) in enumerate(E):
+            if self.size_clash(l, r):
+                return self.step("clash", f":eq {i}")[0]
         kinds = [self.classify(l, r) for l, r in E]
         free = [i for i, (k, _) in enumerate(kinds) if k != "acu"]
         if free:
@@ -346,9 +361,10 @@ class Deriv:
             E2, alpha2, ren2 = self.apply(th, rest, alpha, ren)
             st[3] = [self.derive(E2, alpha2, branch, pos, ren2)]
             return st[0]
-        # ACU equations remain: the next Maude subproblem solves some of them
+        # ACU equations remain: the next Maude subproblem solves some of them, or, where
+        # Maude's trace does not fit the calculus, our own step does
         if branch is None:
-            raise ValueError("no Maude branch for a premise that needs an ACU step")
+            return self.own_acu(E, kinds, alpha, ren)
         while pos < len(branch.events) and not isinstance(branch.events[pos], trace_tree.Frame):
             kind, text = branch.events[pos]
             if kind == "bind":                       # p := t, t an alien: p labels t
@@ -363,9 +379,132 @@ class Deriv:
                         break
             pos += 1
         if pos == len(branch.events):
-            raise ValueError("Maude has no subproblem for: " + "; ".join(f"{sexp(l)} = {sexp(r)}" for l, r in E))
+            return self.own_acu(E, kinds, alpha, ren)
         frame = branch.events[pos]
-        return self.solve(frame, E, kinds, alpha, ren)
+        mark = (len(self.steps), len(self.leaves))
+        try:
+            return self.solve(frame, E, kinds, alpha, ren)
+        except ValueError:
+            # Maude's subproblem does not map to the calculus: drop the partial steps
+            del self.steps[mark[0]:], self.leaves[mark[1]:]
+            return self.own_acu(E, kinds, alpha, ren)
+
+    def weight(self, t):
+        """The weights of t's constructors, summed (as Check.lean's wsum): an ACU operator or
+        identity weighs nothing, Nat's zero nothing, any other constructor 1."""
+        if isinstance(t, V):
+            return 0
+        own = 0 if t.op in self.sig.acu or t.op in self.sig.ident or t.op == "0" else 1
+        return own + sum(self.weight(a) for a in t.args)
+
+    def size_clash(self, l, r):
+        a = [x for x in walk(l) if isinstance(x, V)]
+        b = [x for x in walk(r) if isinstance(x, V)]
+        wl, wr = self.weight(l), self.weight(r)
+        return (wl > wr and all(b.count(x) <= a.count(x) for x in b)) or \
+               (wl < wr and all(a.count(x) <= b.count(x) for x in a))
+
+    # ------------------------------------------------------------------ our own ACU step
+
+    def sort_of(self, t):
+        """The sort of a constructor term (an alien)."""
+        return next(c for n, _, c in self.sig.ops if n == t.op)
+
+    def own_acu(self, E, kinds, alpha, ren, at=None, at_op=None):
+        """The ACU step on the first ACU equation, computed as the checker computes it
+        (Check.lean: argumentsOk, Dio.basis, Dio.selections, theta, pendingOf); below it the
+        derivation is ours (no Maude branch). An alien holding an unknown of its own equation
+        is first named by a fresh variable (ABSTRACT)."""
+        sig = self.sig
+        self.own_steps += 1
+        if self.own_steps > 2000:
+            raise ValueError("our own derivation does not terminate within its budget")
+        # the ACU equation: the first one, or `at` (just abstracted, to be solved before its
+        # abstraction equation is eliminated again)
+        i = at if at is not None else next(j for j, (k, _) in enumerate(kinds) if k == "acu")
+        op = kinds[i][1] if at is None else at_op
+        l, r = E[i]
+        net = {}
+        for side, sgn in ((l, 1), (r, -1)):
+            for t in sig.elems(side, op):
+                net[t] = net.get(t, 0) + sgn
+        unk = [t for t in net if net[t]]
+        bag = sig.acu[op][0]
+        ms = [net[t] for t in unk]
+        bounds = [INF if isinstance(t, V) else 1 for t in unk]
+        head = lambda t: t.op if isinstance(t, A) and t.op not in sig.acu else None
+        clash = lambda a, b: head(a) is not None and head(b) is not None and head(a) != head(b)
+        M = max(abs(m) for m in ms)
+        n = len(unk)
+        def vectors(k, b):
+            if k == 0:
+                yield []
+                return
+            for x in range(b + 1):
+                for rest in vectors(k - 1, b - x):
+                    yield [x] + rest
+        def admissible(v):
+            if sum(m * x for m, x in zip(ms, v)) != 0:
+                return False
+            marked = [j for j in range(n) if bounds[j] == 1 and v[j]]
+            return all(v[j] == 1 for j in marked) and \
+                not any(clash(unk[a], unk[b]) for a in marked for b in marked)
+        adm = [v for v in vectors(n, 2 * M) if any(v) and admissible(v)]
+        basis = [v for v in adm if not any(w != v and all(a <= b for a, b in zip(w, v)) for w in adm)]
+        sels = legal(basis, bounds)
+        # ABSTRACT an unknown occurring inside an alien of its own equation: that occurrence
+        # becomes a fresh copy x' (with x' = x), so the alien stays one atom, independent of
+        # the unknowns; the selection's binding of x then reaches x' through x' = x (ELIM, or
+        # CLASH by size if it is cyclic). Unless the step has no selection (it then refutes the
+        # equation as it stands).
+        uvars = [t for t in unk if isinstance(t, V)]
+        inside = [u for u in uvars if any(isinstance(t, A) and occurs(u, t) for t in unk)]
+        if inside and sels:
+            u = inside[0]
+            x = self.fresh_var(u.sort)
+
+            def side(e):
+                # the summands: keep the top-level occurrences of u, rename those in aliens
+                parts = [p if isinstance(p, V) else replace(p, u, x) for p in sig.elems(e, op)]
+                return sig.norm(A(op, tuple(parts)))
+            l2, r2 = side(l), side(r)
+            st = self.step("abstract", f":eq {i} :var {x.name} :sort {x.sort} :term {sexp(u)}"
+                                       f" :lhs {sexp(l2)} :rhs {sexp(r2)}")
+            E2 = [(x, u), (l2, r2)] + E[:i] + E[i + 1:]
+            st[3] = [self.own_acu(E2, None, alpha, ren, at=1, at_op=op)]
+            return st[0]
+        st = self.step("acu-solve")
+        sel_text, premises = [], []
+        alien = [j for j in range(n) if bounds[j] == 1]
+        for S in sels:
+            Z, th, pending = {}, {}, []
+            for k in S:
+                aliens = [unk[j] for j in alien if basis[k][j]]
+                Z[k] = aliens[0] if aliens else self.fresh(op)
+                pending += [(u, aliens[0]) for u in aliens[1:]]
+            for j, u in enumerate(unk):
+                if bounds[j] == INF:
+                    th[u] = A(op, tuple(Z[k] for k in S for _ in range(basis[k][j])))
+            E2, alpha2, ren2 = self.apply(th, E[:i] + E[i + 1:], alpha, ren)
+            premises.append(self.derive(pending + E2, alpha2, None, 0, ren2))
+            fresh = [Z[k].name for k in S if not any(basis[k][j] for j in alien)]
+            sel_text.append(f"(sel ({' '.join(map(str, S))}) :fresh ({' '.join(fresh)}))")
+        bd = lambda b: "inf" if b == INF else str(b)
+        st[2] = (f":op {op} :eqs ({i})\n   :unknowns ({' '.join(map(sexp, unk))})"
+                 f"\n   :bounds ({' '.join(map(bd, bounds))})"
+                 f"\n   :rows (({' '.join(map(str, ms))}))"
+                 f"\n   :basis ({' '.join('(' + ' '.join(map(str, v)) + ')' for v in basis)})"
+                 f"\n   :selections ({' '.join(sel_text)})")
+        st[3] = premises
+        return st[0]
+
+    def fresh_var(self, sort):
+        while True:
+            self.nr_fresh += 1
+            name = f"Z{self.nr_fresh}"
+            if name not in self.used:
+                self.used.add(name)
+                return V(name, sort)
 
     def leaf_id(self, branch, pos):
         """The number of the unifier Maude finds at the end of this branch (filtered mode):
@@ -465,7 +604,12 @@ class Deriv:
             return self.derive(E, alpha, b, 0, r)
         # the acu-solve step, in Maude's column order
         U = [cols[j] for j in keep]
-        bounds = [sy.bounds[j] for j in keep]
+        # the calculus's bounds: a variable of the bag sort is unbounded (Maude may bound
+        # one by 1); one of an element sort (a subsort) is an atom
+        bounds = [INF if isinstance(U[j], V) and sig.var_op(U[j]) == sy.op else 1
+                  for j in range(len(U))]
+        if bounds != [sy.bounds[j] for j in keep]:
+            raise ValueError(f"Maude's {sy.op} system bounds a bag variable")
         bagvars = {u for u, b in zip(U, bounds) if b == INF}
         if any(occurs(x, u) for u, b in zip(U, bounds) if b == 1 for x in bagvars):
             raise ValueError("an alien contains a bag variable of its system (outside UDF 1)")
@@ -478,7 +622,8 @@ class Deriv:
         if rank(rows_ours) != rank(rows_ours + reduced):
             raise ValueError(f"Maude's {sy.op} system is weaker than the calculus's")
         sels = [[mine.index(k) for k in s if k in mine] for s in maude_sel]
-        assert sorted(map(sorted, sels)) == sorted(legal(basis, bounds)), "selections differ"
+        if sorted(map(sorted, sels)) != sorted(legal(basis, bounds)):
+            raise ValueError("Maude's selections differ from the calculus's")
         # Maude solves the equations of one operator together. Equations with disjoint
         # unknowns (blocks) are independent: their solutions are products, and they are
         # solved one after the other, one acu-solve step per block (the calculus's steps
@@ -500,6 +645,9 @@ class Deriv:
             cs = [j for j in range(len(U)) if any(rows_ours[r][j] for r in rs)]
             ps = [q for q, v in enumerate(basis) if any(v[j] for j in cs)]
             blocks.append((rs, cs, ps))
+        if any(len(rs) > 1 for rs, _, _ in blocks):
+            # coupled equations: the calculus solves one at a time (our own derivation)
+            raise ValueError(f"Maude's {sy.op} system couples its equations")
         if sorted(j for _, cs, _ in blocks for j in cs) != list(range(len(U))) or \
                 sorted(q for _, _, ps in blocks for q in ps) != list(range(len(basis))):
             raise ValueError(f"Maude's {sy.op} system does not split into its equations")
@@ -653,6 +801,10 @@ def extract(model, module, eqs, answers=None, context=(), canonical=False):
     own = answers is None
     covers, survivors, traced, free = filter_events(trace)
     if own:
+        # without variables, Maude's one unifier binds nothing (no binding events): the
+        # empty substitution
+        if not traced and not variables and nr:
+            traced = [{}]
         # a variable in no equation is left as it is (Lean's decoding binds it so too)
         answers = [{**{v: v for v in variables}, **a} for a in traced]
     answers = [{x: sig.norm(t) for x, t in a.items()} for a in answers]
@@ -699,6 +851,12 @@ def extract(model, module, eqs, answers=None, context=(), canonical=False):
            f"  op udfTup : {' '.join(x.sort for x in variables)} -> UdfTup .\nendfm\nselect META-LEVEL .\n")
     script = ""
     open_leaves = [(alpha, st) for alpha, st, *_ in d.leaves if st[1] == "leaf"]
+    if not variables and answers:
+        # nothing to match: any answer covers a leaf, with no witness
+        for _, st in open_leaves:
+            st[1:3] = ["cover", ":answer a0 :witness ()"]
+            covered += 1
+        open_leaves = []
     for alpha, _ in open_leaves:
         for sigma in answers:
             pat = ", ".join(meta(sigma.get(x, x)) for x in variables)

@@ -1,0 +1,48 @@
+***( Many-sorted models for the fuzzer (tools/fuzz.py), in the dumper's style: no subsorts,
+     ACU operators in prefix form. )
+
+fmod FLAT is
+  sort Bag .
+  op empty : -> Bag [ctor] .
+  ops a b c : -> Bag [ctor] .
+  op union : Bag Bag -> Bag [ctor assoc comm id: empty] .
+endfm
+
+fmod CHAM is
+  sort Sol .
+  op empty : -> Sol [ctor] .
+  op tok : -> Sol [ctor] .
+  op cell : Sol -> Sol [ctor] .
+  op union : Sol Sol -> Sol [ctor assoc comm id: empty] .
+endfm
+
+fmod BOXED is
+  sorts Bag Box .
+  op empty : -> Bag [ctor] .
+  op a : -> Bag [ctor] .
+  op box : Box -> Bag [ctor] .
+  op k : Bag -> Box [ctor] .
+  op union : Bag Bag -> Bag [ctor assoc comm id: empty] .
+endfm
+
+fmod TWO is
+  sorts Proc Choice .
+  op nil : -> Proc [ctor] .
+  op stop : -> Proc [ctor] .
+  op choice : Choice -> Proc [ctor] .
+  op par : Proc Proc -> Proc [ctor assoc comm id: nil] .
+  op zero : -> Choice [ctor] .
+  op pre : Proc -> Choice [ctor] .
+  op tau : -> Choice [ctor] .
+  op plus : Choice Choice -> Choice [ctor assoc comm id: zero] .
+endfm
+
+fmod NUMS is
+  sorts Num Bag .
+  op z : -> Num [ctor] .
+  op s : Num -> Num [ctor] .
+  op empty : -> Bag [ctor] .
+  op w : Num -> Bag [ctor] .
+  op c : Num Num -> Bag [ctor] .
+  op union : Bag Bag -> Bag [ctor assoc comm id: empty] .
+endfm
