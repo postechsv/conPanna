@@ -1,4 +1,4 @@
-import conPanna.Dumper
+import conPanna.Maude.Tactic.DumpModel
 import examples.PetriNet.Net
 
 /-!

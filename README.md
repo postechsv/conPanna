@@ -2,16 +2,66 @@
 
 Prototype framework and tactics for constrained-pattern unification and narrowing.
 
-- `conPanna/` is the whole framework:
-  - patterns and rules (`core.lean`), and ACU sorts as quotient types generated from
-    Maude-style free declarations by `#quotient_model` (`QuotientModel.lean`);
-  - unification and its certification calculus (`Unification/`), narrowing reduced to
-    unification (`Narrowing/`), and the `narrow` tactic (`narrow.lean`);
-  - the model dumper (`Dumper.lean`) and the Maude tactics `maude_unify` and `maude_match`
-    (`Unification/Tactics/`);
-  - certification by reflection, `certify_comp` and `certify_sound` (`Reflect/`);
-  - deferred obligations (`Later.lean`).
-  `conPanna/conPanna.lean` imports all of it.
+- `conPanna/`:
+
+```
+conPanna/
+|-- conPanna.lean                     root, imports everything
+|
+|-- Core/
+|   |-- Rewriting.lean                patterns, rules, systems, steps
+|   |-- Unification.lean              problems, unifiers, complete/sound
+|   |-- Narrowing.lean                narrowing, post patterns
+|   |-- Subsumption.lean              subsumption of patterns
+|   `-- Tactic/
+|       |-- Narrow.lean               narrow                       (user)
+|       |-- Match.lean                maude_match                  (user)
+|       |-- Unify.lean                maude_unify                  (narrow)
+|       `-- DropEmpty.lean            drop_empty                   (narrow)
+|
+|-- Obligation/
+|   |-- Later.lean                    deferred claims, their axiom
+|   `-- Tactic/
+|       |-- Obligations.lean          #obligations, #link, #claims (user)
+|       `-- Defer.lean                later, later_claim           (narrow)
+|
+|-- Signature/
+|   |-- Registry.lean                 generated sorts: names, ctors, ACU ops
+|   `-- Tactic/
+|       |-- QuotientModel.lean        assoc/comm/id, #quotient_model (user)
+|       `-- Support/
+|           `-- QuotientGen.lean      generating the quotient's declarations
+|
+|-- Maude/
+|   |-- Module.lean                   a signature as a Maude module, rendered
+|   `-- Tactic/
+|       |-- DumpModel.lean            #dump_model                  (user)
+|       `-- Support/
+|           |-- ModuleOfType.lean     reading Lean types into a module
+|           `-- Adapter.lean          calling Maude, encoding, decoding
+|
+`-- Certification/
+    |-- README.md
+    |-- Checker/                      TRUSTED
+    |   |-- DeepTerm.lean             terms, model interface, laws
+    |   |-- DeepCalculus.lean         the 7 rules, check
+    |   |-- DeepEval.lean             evaluation lemmas
+    |   |-- DeepSize.lean             size lemma
+    |   |-- DeepAcuStep.lean          ACU step lemmas
+    |   |-- DeepAcuSound.lean         ACU rule keeps all solutions
+    |   |-- DioBound.lean             bound on minimal solutions
+    |   |-- Bridge.lean               deep claim vs Lean goal
+    |   |-- Completeness.lean         check = true -> complete P U
+    |   `-- Soundness.lean            checkSound = true -> sound P U
+    `-- Tactic/
+        |-- Certify.lean              certify_comp, certify_sound  (user)
+        `-- Support/
+            |-- UdfParse.lean         reading certificates
+            |-- UdfStore.lean         storing certificates
+            |-- DeepModelGen.lean     deep model + laws
+            `-- DeepCertBuild.lean    mirroring, building certificates
+```
+
 - `producer/` is the Maude side: it computes unifiers and derives certificates that
   Lean checks (see `producer/README.md`).
 - `examples/` holds `Bakery/`, `PetriNet/` (generic place/transition nets in `Net.lean`,

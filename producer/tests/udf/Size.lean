@@ -1,4 +1,4 @@
-import conPanna.Reflect.Tactic
+import conPanna.Certification.Tactic.Certify
 
 /-! Equations refuted by size (CLASH, sizes that cannot balance): an occurs check through a
 free constructor, one through an atom of a bag, and `X + tok ≟ cell(cell(X))`. -/

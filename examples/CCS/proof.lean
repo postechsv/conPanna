@@ -1,10 +1,11 @@
 import examples.CCS.rule
-import conPanna.Narrowing.Narrowing
-import conPanna.Unification.Tactics.maudeUnify
-import conPanna.Later
-import conPanna.Subsumption
-import conPanna.Unification.Tactics.maudeMatch
-import conPanna.narrow
+import conPanna.Core.Narrowing
+import conPanna.Core.Tactic.Unify
+import conPanna.Obligation.Tactic.Obligations
+import conPanna.Obligation.Tactic.Defer
+import conPanna.Core.Subsumption
+import conPanna.Core.Tactic.Match
+import conPanna.Core.Tactic.Narrow
 
 /-!
 The semaphore mutex: the invariant and its proof. A client is idle (`Client`, or unfolded:

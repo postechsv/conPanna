@@ -1,4 +1,4 @@
-import conPanna.Reflect.Tactic
+import conPanna.Certification.Tactic.Certify
 
 /-! An atom holding a bag variable of its own equation, `X + cell(X) ≟ Y + cell(Z)`: the
 certificate names `cell(X)` by a fresh variable (ABSTRACT) before the ACU step. -/

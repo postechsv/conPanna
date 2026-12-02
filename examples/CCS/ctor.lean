@@ -1,4 +1,4 @@
-import conPanna.Dumper
+import conPanna.Maude.Tactic.DumpModel
 
 /-!
 CCS by reduction semantics (Milner, "Communicating and Mobile Systems: the π-calculus",

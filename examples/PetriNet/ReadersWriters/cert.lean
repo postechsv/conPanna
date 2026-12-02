@@ -1,5 +1,5 @@
 import examples.PetriNet.ReadersWriters.proof
-import conPanna.Reflect.Tactic
+import conPanna.Certification.Tactic.Certify
 
 /-!
 Readers-writers: the certification obligations of `net_preserves_inv`, as `#obligations`

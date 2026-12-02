@@ -1,5 +1,5 @@
 import examples.Cham.ctor
-import conPanna.core
+import conPanna.Core.Rewriting
 
 /-!
 The machine: a token crosses a membrane, inward or outward. `R` is the rest of the

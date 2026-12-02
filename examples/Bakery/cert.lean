@@ -1,5 +1,5 @@
 import examples.Bakery.proof
-import conPanna.Reflect.Tactic
+import conPanna.Certification.Tactic.Certify
 
 /-!
 Bakery: the certification obligations of `bakery_preserves_inv` and

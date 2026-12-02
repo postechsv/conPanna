@@ -1,4 +1,4 @@
-import conPanna.Reflect.Tactic
+import conPanna.Certification.Tactic.Certify
 
 /-! Two ACU sorts, one inside the other's atoms: baskets of fruit bags. -/
 

@@ -1,5 +1,5 @@
 import examples.PetriNet.Ticket.proof
-import conPanna.Reflect.Tactic
+import conPanna.Certification.Tactic.Certify
 
 /-!
 The ticket machine: the certification obligations of `net_preserves_inv`, as

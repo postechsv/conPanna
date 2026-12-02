@@ -1,4 +1,4 @@
-import conPanna.core
+import conPanna.Core.Rewriting
 import Mathlib.Algebra.BigOperators.Group.Multiset.Basic
 
 /-!

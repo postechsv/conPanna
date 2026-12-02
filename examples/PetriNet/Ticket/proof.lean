@@ -1,11 +1,12 @@
 import examples.PetriNet.Ticket.rule
 import Mathlib.Algebra.BigOperators.Group.Multiset.Basic
-import conPanna.Narrowing.Narrowing
-import conPanna.Unification.Tactics.maudeUnify
-import conPanna.Later
-import conPanna.Subsumption
-import conPanna.Unification.Tactics.maudeMatch
-import conPanna.narrow
+import conPanna.Core.Narrowing
+import conPanna.Core.Tactic.Unify
+import conPanna.Obligation.Tactic.Obligations
+import conPanna.Obligation.Tactic.Defer
+import conPanna.Core.Subsumption
+import conPanna.Core.Tactic.Match
+import conPanna.Core.Tactic.Narrow
 
 /-!
 The ticket machine: the money in the marking is conserved. Every transition exchanges

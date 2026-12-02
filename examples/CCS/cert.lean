@@ -1,5 +1,5 @@
 import examples.CCS.proof
-import conPanna.Reflect.Tactic
+import conPanna.Certification.Tactic.Certify
 
 /-!
 CCS: the certification obligations of `ccs_preserves_inv`, as `#obligations` prints them.

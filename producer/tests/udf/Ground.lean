@@ -1,4 +1,4 @@
-import conPanna.Reflect.Tactic
+import conPanna.Certification.Tactic.Certify
 
 /-! Ground unifiers (no variables, `fun (_ : Unit) => …`): `X ∪ {a} ≟ {a} ∪ {a}` has the
 single solution `X = {a}`; `X ∪ Y ≟ e` on a sort without atoms has `X = Y = e`. -/

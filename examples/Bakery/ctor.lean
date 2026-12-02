@@ -1,4 +1,4 @@
-import conPanna.Dumper
+import conPanna.Maude.Tactic.DumpModel
 
 /-!
 Bakery, N processes: the constructor model of configurations.

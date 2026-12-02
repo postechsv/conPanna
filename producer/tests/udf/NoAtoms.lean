@@ -1,4 +1,4 @@
-import conPanna.Reflect.Tactic
+import conPanna.Certification.Tactic.Certify
 open Unification
 namespace UdfTest.NoAtoms
 namespace Free

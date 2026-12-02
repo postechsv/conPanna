@@ -1,4 +1,4 @@
-import conPanna.Dumper
+import conPanna.Maude.Tactic.DumpModel
 
 /-!
 A chemical abstract machine with membranes (Berry and Boudol, "The chemical abstract

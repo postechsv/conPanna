@@ -1,5 +1,5 @@
 import examples.Bakery.ctor
-import conPanna.core
+import conPanna.Core.Rewriting
 
 /-!
 Bakery, N processes: the rules, one package of type `System`. Each rule acts on one

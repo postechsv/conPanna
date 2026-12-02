@@ -1,5 +1,5 @@
 import examples.CCS.ctor
-import conPanna.core
+import conPanna.Core.Rewriting
 
 /-!
 The reductions: a communication between two parallel choices offering `c̄` and `c`, a

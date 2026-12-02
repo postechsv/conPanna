@@ -1,4 +1,4 @@
-import conPanna.Reflect.Tactic
+import conPanna.Certification.Tactic.Certify
 
 /-! The running example of FSCD 2022 (LIPIcs.FSCD.2022.8): `X X Y a b c ≟ b b b c Z`, with
 repeated arguments (`X` twice on the left, `b` three times on the right). -/

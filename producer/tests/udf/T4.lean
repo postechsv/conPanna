@@ -1,4 +1,4 @@
-import conPanna.Reflect.Tactic
+import conPanna.Certification.Tactic.Certify
 
 /-! `X ∪ {w(N)} = Y ∪ {w(M)}`: the atoms are merged (N = M) or kept apart. -/
 
