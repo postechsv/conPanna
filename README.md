@@ -26,6 +26,7 @@ conPanna/
 |       `-- Defer.lean                later, later_claim           (narrow)
 |
 |-- Signature/
+|   |-- README.md                     manual and tutorial
 |   |-- Registry.lean                 generated sorts: names, ctors, ACU ops
 |   `-- Tactic/
 |       |-- QuotientModel.lean        assoc/comm/id, #quotient_model (user)
