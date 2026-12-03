@@ -32,32 +32,72 @@ attribute [assoc, comm, id ProcSet.empty] ProcSet.union
 end Ctor
 
 #quotient_model Ctor
+#dump_model Conf
 
 end Bakery
 ```
 
+It is the same signature as this Maude module, which `#dump_model` prints (and writes for
+the Maude side):
+
+```
+fmod CTOR is
+  protecting NAT-CTOR .
+  sorts Conf ProcSet Mode .
+  op Conf : Nat Nat ProcSet -> Conf [ctor] .
+  op empty : -> ProcSet [ctor] .
+  op single : Mode -> ProcSet [ctor] .
+  op union : ProcSet ProcSet -> ProcSet [ctor assoc comm id: empty] .
+  op idle : -> Mode [ctor] .
+  op wait : Nat -> Mode [ctor] .
+  op crit : Nat -> Mode [ctor] .
+endfm
+```
+
 ## 2. What you get
 
-`#quotient_model Ctor` defines every type of `Ctor` again, here in `Bakery`, and prints
-the definitions:
+`#quotient_model Ctor` defines every type of `Ctor` again, here in `Bakery`. In effect:
 
-```
-inductive Mode where ...            -- a plain copy
+```lean
+-- a type without laws: a plain copy
+inductive Mode where
+  | idle
+  | wait (ticket : Nat)
+  | crit (ticket : Nat)
 
-inductive ProcSet where             -- a quotient
+-- a type with laws: its free terms, the laws as a relation (closed under the constructors) …
+inductive ProcSet.Internal.Free where
   | empty
   | single (m : Mode)
-  | union (P : ProcSet) (Q : ProcSet)
-quotient by
-  union (union a b) c = union a (union b c)
-  union a b = union b a
-  union a empty = a
+  | union (P Q : ProcSet.Internal.Free)
 
-structure Conf where ...            -- a plain copy, now holding the quotient ProcSet
+inductive ProcSet.Internal.Rel : ProcSet.Internal.Free → ProcSet.Internal.Free → Prop where
+  | assoc (a b c) : Rel (.union (.union a b) c) (.union a (.union b c))
+  | comm (a b)    : Rel (.union a b) (.union b a)
+  | unit (a)      : Rel (.union a .empty) a
+  | union_0       : Rel a a' → Rel (.union a b) (.union a' b)
+  | union_1       : Rel b b' → Rel (.union a b) (.union a b')
+
+-- … and the quotient, with the constructors lifted to it
+def ProcSet := Quot ProcSet.Internal.Rel
+def ProcSet.empty : ProcSet := Quot.mk _ .empty
+def ProcSet.single (m : Mode) : ProcSet := Quot.mk _ (.single m)
+def ProcSet.union : ProcSet → ProcSet → ProcSet := …   -- Quot.lift, by union_0 and union_1
+
+theorem ProcSet.union_comm (a b : ProcSet) : a.union b = b.union a := …   -- Quot.sound (.comm ..)
+-- also union_assoc, union_empty, empty_union, and the multiset view (§3)
+
+-- a type above the quotient: a plain copy, now holding the quotient
+structure Conf where
+  next : Nat
+  serving : Nat
+  procs : ProcSet
 ```
 
-From now on use `Bakery.Mode`, `Bakery.ProcSet`, `Bakery.Conf`; `Ctor` is only the input.
-Pattern matching, structure fields and your own `def Mode.isCrit` work as usual.
+From now on use `Bakery.Mode`, `Bakery.ProcSet`, `Bakery.Conf`; `Ctor` is only the input,
+and nothing refers to it. Pattern matching, structure fields and your own
+`def Mode.isCrit` work as usual. The command prints these definitions and the theorems it
+proved.
 
 ## 3. Reasoning about a bag
 
