@@ -79,6 +79,23 @@ exact; that is what `examples/CCS` does.
 ABSTRACT), guessing which theory owns each variable and which variables are identified, and
 collapse branches; a model interface where a sort is no longer one multiset view.
 
+**The core difficulty: collapsing aliens.** An *alien* is a subterm headed by the other
+operator, inside a sum: in `X + (Z | W)`, the alien of the `+`-equation is `Z | W`. Solving a
+`+`-equation counts each alien as one element of the `+`-multiset. An alien without
+variables (`a | b`) always is one element. An alien with variables may *collapse*: if
+`W = nil`, then `Z | nil = Z`, and `Z` may be a `+`-sum of several elements. Example:
+
+```
+X + (Z | W)  =?  a + b + c
+```
+
+Counting `Z | W` as one element finds the solutions where it equals one of `a`, `b`, `c`,
+but misses `W = nil, Z = b + c, X = a`. A correct step must branch: the alien collapses
+(`W = nil`, then solve again), or it does not; and the second branch must remember
+`W ≠ nil`, a constraint the calculus cannot express today. (Maude marks such aliens in its
+ACU solver.) A cheap first step: allow two operators on one sort only with aliens without
+variables, which cannot collapse.
+
 - [ ] Detect stratified specifications and split them automatically, or explain the split in
       `Signature/README.md`.
 - [ ] Design the combination steps and their correctness (completeness of the branches).
