@@ -9,14 +9,14 @@ namespace UdfTest.T4
 inductive Elem where
   | w (n : Nat)
 
-namespace Free
+namespace Ctor
 inductive Bag where
   | empty
   | single (e : Elem)
   | union (X Y : Bag)
-end Free
+end Ctor
 
-attribute [assoc, comm, id Free.Bag.empty] Free.Bag.union
+attribute [assoc, comm, id Ctor.Bag.empty] Ctor.Bag.union
 #quotient_model
 
 open Bag

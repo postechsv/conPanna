@@ -12,15 +12,15 @@ with identity `empty`; `#quotient_model` generates the quotient.
 
 namespace Cham
 
-namespace Free
+namespace Ctor
 inductive Solution where
   | empty
   | tok
   | cell (S : Solution)
   | union (S T : Solution)
-end Free
+end Ctor
 
-attribute [assoc, comm, id Free.Solution.empty] Free.Solution.union
+attribute [assoc, comm, id Ctor.Solution.empty] Ctor.Solution.union
 #quotient_model
 
 end Cham

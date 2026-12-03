@@ -6,30 +6,28 @@ open Unification
 
 namespace WorkedExample
 
+namespace Ctor
+
 inductive Fruit where
   | a | b
 
-namespace Free
 inductive Fruits where
   | noFruit
   | fruit (x : Fruit)
   | addF (X Y : Fruits)
-end Free
-
-attribute [assoc, comm, id Free.Fruits.noFruit] Free.Fruits.addF
-#quotient_model
 
 inductive Basket where
   | f (x : Fruits)
 
-namespace Free
 inductive Baskets where
   | noBasket
   | basket (x : Basket)
   | addB (X Y : Baskets)
-end Free
 
-attribute [assoc, comm, id Free.Baskets.noBasket] Free.Baskets.addB
+end Ctor
+
+attribute [assoc, comm, id Ctor.Fruits.noFruit] Ctor.Fruits.addF
+attribute [assoc, comm, id Ctor.Baskets.noBasket] Ctor.Baskets.addB
 #quotient_model
 
 open Fruit Basket Fruits Baskets

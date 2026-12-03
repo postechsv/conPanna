@@ -2,35 +2,22 @@ import Lean
 import Mathlib.Data.Multiset.Fold
 
 /-!
-# Quotient models of signatures with ACU operators
+# Generating a quotient
 
-The user declares, Maude-style, the sorts that need equations as free inductive types in a
-`Free` namespace (mutual if they are cyclic): an operator with laws is an ordinary
-constructor. Its laws are attributes, as Maude's `[assoc comm id: empty]`, one line per
-operator; `#quotient_model` then generates the quotients of everything declared so far:
+`generate` writes the declarations of the quotient of one block of free types (mutual if
+cyclic) by the ACU laws of its operators, as Lean text. Its input is the internal free copy
+`Ns.X.Internal.Free` of each type of the block (made by `#quotient_model` from `Ns.Ctor.X`);
+for each it generates:
 
-```
-attribute [assoc, comm, id Ns.Free.Forest.empty] Ns.Free.Forest.union
-#quotient_model
-```
-
-The sorts are the mutual blocks of the annotated operators (here `Ns.Free.Tree` and
-`Ns.Free.Forest`, if they are mutual). For each, `Ns.Free.X`, it generates the type `Ns.X` of
-its values modulo the declared laws, closed under all constructors. Supported: `assoc`,
-`comm` and `id` together, one such operator per sort.
-
-* `Ns.X.Rel`: the generating relation; `Ns.X`: the quotient;
-* `Ns.X.c`: each constructor `Ns.Free.X.c`, lifted to the quotient;
+* `Ns.X.Internal.Rel`: the generating relation; `Ns.X`: the quotient;
+* `Ns.X.c`: each constructor `c`, lifted to the quotient;
 * for an ACU sort `S` with operator `op` and identity `e`: the laws `Ns.S.op_assoc`,
   `op_comm`, `op_e`, `e_op` (as Mathlib's `add_assoc`, `add_comm`, `add_zero`, `zero_add`);
   the atoms `Ns.S.Atom` (one case per constructor other than the operator and its
   identity); the multiset view `Ns.S.toMultiset : Ns.S → Multiset Ns.S.Atom` with its
   inverse `Ns.S.ofMultiset`, the bridge lemmas `toMultiset_<c>` and `Ns.S.ext_iff`;
-* under `Ns.X.Internal`: what the tools use (the relation, the views, `unbuildAtom`), not
-  meant for users.
-
-The command prints the signatures of the public declarations, for the user to use in rules
-and proofs.
+* sizes (`SizeOf`), and under `Ns.X.Internal` what the tools use (the relation, the views,
+  `unbuildAtom`), not meant for users.
 -/
 
 namespace QuotientModel
@@ -52,9 +39,17 @@ structure FreeType where
   name : Name
   ctors : Array Ctor
 
-/-- The name of the generated type or constant for a free one: `Ns.Free.X.c ↦ Ns.X.c`. -/
+/-- The user-level name of a source or internal free name: the source namespace `Ctor` and the
+internal free copy `Internal.Free` are dropped (`Ns.Ctor.X.c`, `Ns.X.Internal.Free.c ↦ Ns.X.c`). -/
 def userName (n : Name) : Name :=
-  (n.components.filter (· != `Free)).foldl (· ++ ·) Name.anonymous
+  let rec drop : List Name → List Name
+    | `Internal :: `Free :: rest => drop rest
+    | c :: rest => c :: drop rest
+    | [] => []
+  (drop (n.components.filter (· != `Ctor))).foldl (· ++ ·) Name.anonymous
+
+/-- The internal free copy of a source type: `Ns.Ctor.X ↦ Ns.X.Internal.Free`. -/
+def freeName (n : Name) : Name := userName n ++ `Internal ++ `Free
 
 def str (n : Name) : String := n.toString
 

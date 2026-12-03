@@ -3,11 +3,11 @@ set_option linter.style.longLine false
 open Unification
 
 namespace FuzzFLAT
-namespace Free
+namespace Ctor
 inductive Bag where
   | empty | a | b | c | union (x y : Bag)
-end Free
-attribute [assoc, comm, id Free.Bag.empty] Free.Bag.union
+end Ctor
+attribute [assoc, comm, id Ctor.Bag.empty] Ctor.Bag.union
 #quotient_model
 structure Sys2 where
   p : Bag
@@ -19,11 +19,11 @@ structure Sys3 where
 end FuzzFLAT
 
 namespace FuzzCHAM
-namespace Free
+namespace Ctor
 inductive Sol where
   | empty | tok | cell (S : Sol) | union (x y : Sol)
-end Free
-attribute [assoc, comm, id Free.Sol.empty] Free.Sol.union
+end Ctor
+attribute [assoc, comm, id Ctor.Sol.empty] Ctor.Sol.union
 #quotient_model
 structure Sys2 where
   p : Sol
@@ -35,15 +35,15 @@ structure Sys3 where
 end FuzzCHAM
 
 namespace FuzzBOXED
-namespace Free
+namespace Ctor
 mutual
 inductive Bag where
   | empty | a | box (b : Box) | union (x y : Bag)
 inductive Box where
   | k (B : Bag)
 end
-end Free
-attribute [assoc, comm, id Free.Bag.empty] Free.Bag.union
+end Ctor
+attribute [assoc, comm, id Ctor.Bag.empty] Ctor.Bag.union
 #quotient_model
 structure Sys2 where
   p : Bag
@@ -55,16 +55,16 @@ structure Sys3 where
 end FuzzBOXED
 
 namespace FuzzTWO
-namespace Free
+namespace Ctor
 mutual
 inductive Proc where
   | nil | stop | choice (C : Choice) | par (P Q : Proc)
 inductive Choice where
   | zero | pre (P : Proc) | tau | plus (M N : Choice)
 end
-end Free
-attribute [assoc, comm, id Free.Proc.nil] Free.Proc.par
-attribute [assoc, comm, id Free.Choice.zero] Free.Choice.plus
+end Ctor
+attribute [assoc, comm, id Ctor.Proc.nil] Ctor.Proc.par
+attribute [assoc, comm, id Ctor.Choice.zero] Ctor.Choice.plus
 #quotient_model
 structure Sys2 where
   p : Proc
@@ -76,11 +76,11 @@ structure Sys3 where
 end FuzzTWO
 
 namespace FuzzNUMS
-namespace Free
+namespace Ctor
 inductive Bag where
   | empty | w (n : Nat) | c (n m : Nat) | union (x y : Bag)
-end Free
-attribute [assoc, comm, id Free.Bag.empty] Free.Bag.union
+end Ctor
+attribute [assoc, comm, id Ctor.Bag.empty] Ctor.Bag.union
 #quotient_model
 structure Sys2 where
   p : Bag

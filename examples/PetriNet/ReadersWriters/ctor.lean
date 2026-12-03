@@ -10,7 +10,7 @@ The `MarkingSort` instance makes it the marking sort of a Petri net (`../Net.lea
 
 namespace ReadersWriters
 
-namespace Free
+namespace Ctor
 inductive Marking where
   | empty
   | idle
@@ -18,9 +18,9 @@ inductive Marking where
   | writing
   | tok
   | union (M N : Marking)
-end Free
+end Ctor
 
-attribute [assoc, comm, id Free.Marking.empty] Free.Marking.union
+attribute [assoc, comm, id Ctor.Marking.empty] Ctor.Marking.union
 #quotient_model
 
 open PetriNet Marking in

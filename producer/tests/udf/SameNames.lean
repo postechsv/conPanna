@@ -3,7 +3,7 @@ open Unification
 namespace UdfTest.SameNames
 inductive Elem where
   | a | b
-namespace Free
+namespace Ctor
 inductive A where
   | empty
   | single (e : Elem)
@@ -12,9 +12,9 @@ inductive B where
   | empty
   | single (e : Elem)
   | union (x y : B)
-end Free
-attribute [assoc, comm, id Free.A.empty] Free.A.union
-attribute [assoc, comm, id Free.B.empty] Free.B.union
+end Ctor
+attribute [assoc, comm, id Ctor.A.empty] Ctor.A.union
+attribute [assoc, comm, id Ctor.B.empty] Ctor.B.union
 #quotient_model
 structure Conf where
   p : A

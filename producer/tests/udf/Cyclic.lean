@@ -6,7 +6,7 @@ open Unification
 
 namespace UdfTest.Cyclic
 
-namespace Free
+namespace Ctor
 mutual
 inductive Tree where
   | leaf
@@ -16,9 +16,9 @@ inductive Forest where
   | single (t : Tree)
   | union (f g : Forest)
 end
-end Free
+end Ctor
 
-attribute [assoc, comm, id Free.Forest.empty] Free.Forest.union
+attribute [assoc, comm, id Ctor.Forest.empty] Ctor.Forest.union
 #quotient_model
 
 open Tree Forest

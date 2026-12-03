@@ -27,6 +27,8 @@ Not supported, compared with full CCS:
 
 namespace CCS
 
+namespace Ctor
+
 /-- The channels: `p` takes the semaphore, `v` gives it back. -/
 inductive Chan where
   | p
@@ -43,7 +45,6 @@ inductive Const where
   | sem
   | client
 
-namespace Free
 mutual
 inductive Proc where
   | nil
@@ -55,10 +56,11 @@ inductive Choice where
   | pre (a : Act) (P : Proc)
   | plus (M N : Choice)
 end
-end Free
 
-attribute [assoc, comm, id Free.Proc.nil] Free.Proc.par
-attribute [assoc, comm, id Free.Choice.zero] Free.Choice.plus
+end Ctor
+
+attribute [assoc, comm, id Ctor.Proc.nil] Ctor.Proc.par
+attribute [assoc, comm, id Ctor.Choice.zero] Ctor.Choice.plus
 #quotient_model
 
 end CCS

@@ -10,7 +10,7 @@ namespace UdfTest.Ground
 inductive Elem where
   | a
 
-namespace Free
+namespace Ctor
 inductive Bag where
   | empty
   | single (e : Elem)
@@ -18,10 +18,10 @@ inductive Bag where
 inductive B where
   | e
   | u (x y : B)
-end Free
+end Ctor
 
-attribute [assoc, comm, id Free.Bag.empty] Free.Bag.union
-attribute [assoc, comm, id Free.B.e] Free.B.u
+attribute [assoc, comm, id Ctor.Bag.empty] Ctor.Bag.union
+attribute [assoc, comm, id Ctor.B.e] Ctor.B.u
 #quotient_model
 
 open Bag B

@@ -1,12 +1,12 @@
 import conPanna.Certification.Tactic.Certify
 open Unification
 namespace UdfTest.NoAtoms
-namespace Free
+namespace Ctor
 inductive B where
   | e
   | u (x y : B)
-end Free
-attribute [assoc, comm, id Free.B.e] Free.B.u
+end Ctor
+attribute [assoc, comm, id Ctor.B.e] Ctor.B.u
 #quotient_model
 open B
 /-- `X ∪ Y ≟ Z ∪ e`: `Z` is the union. -/

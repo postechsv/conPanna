@@ -13,7 +13,7 @@ The `MarkingSort` instance makes it the marking sort of a Petri net (`../Net.lea
 
 namespace Ticket
 
-namespace Free
+namespace Ctor
 inductive Marking where
   | empty
   | dollar      -- `$`
@@ -21,9 +21,9 @@ inductive Marking where
   | t1
   | t2
   | union (M N : Marking)
-end Free
+end Ctor
 
-attribute [assoc, comm, id Free.Marking.empty] Free.Marking.union
+attribute [assoc, comm, id Ctor.Marking.empty] Ctor.Marking.union
 #quotient_model
 
 open PetriNet Marking in

@@ -8,7 +8,7 @@ open Lean
 
 /-! ## The registry: what the tools need to know about a generated sort -/
 
-/-- A generated sort: its free type, each constructor's lifted counterpart, and, for an ACU
+/-- A generated sort: its internal free type, each constructor's lifted counterpart, and, for an ACU
 sort, the lifted operator and identity. -/
 structure Info where
   user : Name
@@ -25,7 +25,7 @@ initialize registry : SimplePersistentEnvExtension Info (NameMap Info) ←
 /-- The generated sort `n`, if it is one. -/
 def info? (env : Environment) (n : Name) : Option Info := (registry.getState env).find? n
 
-/-- The generated sort whose free type is `n`, if any. -/
+/-- The generated sort whose internal free type is `n`, if any. -/
 def ofFree? (env : Environment) (n : Name) : Option Info :=
   (registry.getState env).foldl (fun acc _ i => if i.free == n then some i else acc) none
 

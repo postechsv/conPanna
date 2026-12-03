@@ -11,15 +11,15 @@ inductive Tree where
   | leaf
   | node (l r : Tree)
 
-namespace Free
+namespace Ctor
 inductive Sol where
   | empty
   | tok
   | cell (S : Sol)
   | union (S T : Sol)
-end Free
+end Ctor
 
-attribute [assoc, comm, id Free.Sol.empty] Free.Sol.union
+attribute [assoc, comm, id Ctor.Sol.empty] Ctor.Sol.union
 #quotient_model
 
 open Sol
