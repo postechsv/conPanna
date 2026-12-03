@@ -122,6 +122,74 @@ example (X Y : ProcSet) : modes (X.union Y) = modes X + modes Y := by
 
 `ProcSet.ext_iff` turns `a = b` into `a.toMultiset = b.toMultiset`.
 
+### Example: solving a bag equation
+
+Take a bag of two letters:
+
+```lean
+namespace Ctor
+inductive Elem where
+  | a | b
+inductive Bag where
+  | empty
+  | single (e : Elem)
+  | union (X Y : Bag)
+attribute [assoc, comm, id Bag.empty] Bag.union
+end Ctor
+#quotient_model Ctor
+open Bag
+```
+
+Every solution of `X + {a} = Y + {b}` (write `+` for `union` and `{a}` for `single .a`) has
+the form `X = Z + {b}`, `Y = Z + {a}`. By hand, with the multiset view:
+
+```lean
+theorem by_hand (X Y : Bag) (h : union X (single .a) = union Y (single .b)) :
+    ∃ Z, X = union Z (single .b) ∧ Y = union Z (single .a) := by
+  classical   -- decidable equality of atoms, for `Multiset.erase`
+  -- 1. bags to multisets: X + {a} = Y + {b}
+  have h' := congrArg Bag.toMultiset h
+  simp only [Bag.toMultiset_union, Bag.toMultiset_single] at h'
+  -- 2. b is on the right, and b ≠ a, so b is in X; likewise a is in Y
+  have hb : Atom.single .b ∈ X.toMultiset := by
+    have : Atom.single .b ∈ X.toMultiset + {Atom.single .a} := by rw [h']; simp
+    simpa using this
+  have ha : Atom.single .a ∈ Y.toMultiset := by
+    have : Atom.single .a ∈ Y.toMultiset + {Atom.single .b} := by rw [← h']; simp
+    simpa using this
+  -- 3. Z is X without b; remove a and b from both sides of h': X − {b} = Y − {a}
+  let Z := ofMultiset (X.toMultiset.erase (Atom.single .b))
+  have hZ : X.toMultiset.erase (Atom.single .b) = Y.toMultiset.erase (Atom.single .a) := by
+    have := congrArg (fun m => (m.erase (Atom.single .a)).erase (Atom.single .b)) h'
+    simp only at this
+    rwa [Multiset.erase_add_right_pos _ (Multiset.mem_singleton_self _), Multiset.erase_singleton,
+      add_zero, Multiset.erase_add_left_neg _ (by simp), Multiset.erase_add_right_pos _
+      (Multiset.mem_singleton_self _), Multiset.erase_singleton, add_zero] at this
+  -- 4. multisets back to bags: X = (X − {b}) + {b} and Y = (Y − {a}) + {a}
+  refine ⟨Z, ?_, ?_⟩
+  · apply Bag.ext_iff.2
+    simp only [Z, Bag.toMultiset_union, Bag.toMultiset_single, Bag.toMultiset_ofMultiset]
+    rw [add_comm, Multiset.singleton_add, Multiset.cons_erase hb]
+  · apply Bag.ext_iff.2
+    simp only [Z, Bag.toMultiset_union, Bag.toMultiset_single, Bag.toMultiset_ofMultiset, hZ]
+    rw [add_comm, Multiset.singleton_add, Multiset.cons_erase ha]
+```
+
+Two kinds of work are in this proof:
+- **Steps 1 and 4 rest on the generated lemmas.** Without them you would reason about
+  `Rel` directly, by induction over assoc, comm and unit steps. `#quotient_model` does this
+  once for the whole signature.
+- **Steps 2 and 3 are specific to this equation.** With more variables or nested bags, they
+  become a case split over every way to distribute the atoms. `certify_comp` does that part:
+
+```lean
+def problem : Problem Bag (Bag × Bag) :=
+  .bind fun (X, Y) => (union X (single .a), union Y (single .b))
+def answers : UnifierSet (Bag × Bag) :=
+  [.bind fun (Z : Bag) => (union Z (single .b), union Z (single .a))]
+theorem complete : Unification.complete problem answers := by certify_comp
+```
+
 ## 4. Rules
 
 - One namespace per signature, one `#quotient_model` for it.
