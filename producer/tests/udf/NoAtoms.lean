@@ -5,9 +5,9 @@ namespace Ctor
 inductive B where
   | e
   | u (x y : B)
+attribute [assoc, comm, id B.e] B.u
 end Ctor
-attribute [assoc, comm, id Ctor.B.e] Ctor.B.u
-#quotient_model
+#quotient_model Ctor
 open B
 /-- `X ∪ Y ≟ Z ∪ e`: `Z` is the union. -/
 def problem : Problem B (B × B × B) := .bind fun (X, Y, Z) => (u X Y, u Z e)

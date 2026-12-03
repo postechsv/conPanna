@@ -12,10 +12,10 @@ inductive B where
   | empty
   | single (e : Elem)
   | union (x y : B)
+attribute [assoc, comm, id A.empty] A.union
+attribute [assoc, comm, id B.empty] B.union
 end Ctor
-attribute [assoc, comm, id Ctor.A.empty] Ctor.A.union
-attribute [assoc, comm, id Ctor.B.empty] Ctor.B.union
-#quotient_model
+#quotient_model Ctor
 structure Conf where
   p : A
   q : B

@@ -18,11 +18,11 @@ inductive Bag where
 inductive B where
   | e
   | u (x y : B)
+attribute [assoc, comm, id Bag.empty] Bag.union
+attribute [assoc, comm, id B.e] B.u
 end Ctor
 
-attribute [assoc, comm, id Ctor.Bag.empty] Ctor.Bag.union
-attribute [assoc, comm, id Ctor.B.e] Ctor.B.u
-#quotient_model
+#quotient_model Ctor
 
 open Bag B
 

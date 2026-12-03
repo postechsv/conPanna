@@ -39,17 +39,14 @@ structure FreeType where
   name : Name
   ctors : Array Ctor
 
-/-- The user-level name of a source or internal free name: the source namespace `Ctor` and the
-internal free copy `Internal.Free` are dropped (`Ns.Ctor.X.c`, `Ns.X.Internal.Free.c ↦ Ns.X.c`). -/
+/-- The name of a generated declaration from its internal free counterpart: the internal free
+copy `Internal.Free` is dropped (`Ns.X.Internal.Free.c ↦ Ns.X.c`). -/
 def userName (n : Name) : Name :=
   let rec drop : List Name → List Name
     | `Internal :: `Free :: rest => drop rest
     | c :: rest => c :: drop rest
     | [] => []
-  (drop (n.components.filter (· != `Ctor))).foldl (· ++ ·) Name.anonymous
-
-/-- The internal free copy of a source type: `Ns.Ctor.X ↦ Ns.X.Internal.Free`. -/
-def freeName (n : Name) : Name := userName n ++ `Internal ++ `Free
+  (drop n.components).foldl (· ++ ·) Name.anonymous
 
 def str (n : Name) : String := n.toString
 

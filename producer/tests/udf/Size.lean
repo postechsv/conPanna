@@ -17,10 +17,10 @@ inductive Sol where
   | tok
   | cell (S : Sol)
   | union (S T : Sol)
+attribute [assoc, comm, id Sol.empty] Sol.union
 end Ctor
 
-attribute [assoc, comm, id Ctor.Sol.empty] Ctor.Sol.union
-#quotient_model
+#quotient_model Ctor
 
 open Sol
 

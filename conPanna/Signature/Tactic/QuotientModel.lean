@@ -4,9 +4,9 @@ import conPanna.Signature.Tactic.Support.QuotientGen
 /-!
 # Declaring a signature with laws
 
-The user writes the whole signature, Maude-style, as inductive types in the namespace `Ctor`
-(the free constructor terms), declares the laws of its operators as attributes, as Maude's
-`[assoc comm id: e]`, and runs `#quotient_model`:
+The user writes the whole signature, Maude-style, as inductive types in a namespace of
+their choice (the free constructor terms), declares the laws of its operators there as
+attributes, as Maude's `[assoc comm id: e]`, and runs `#quotient_model` on it:
 
 ```
 namespace Ns
@@ -14,53 +14,64 @@ namespace Ctor
 inductive Mode where | idle | wait (t : Nat)
 inductive ProcSet where | empty | single (m : Mode) | union (P Q : ProcSet)
 structure Conf where next : Nat; procs : ProcSet
+attribute [assoc, comm, id ProcSet.empty] ProcSet.union
 end Ctor
-attribute [assoc, comm, id Ctor.ProcSet.empty] Ctor.ProcSet.union
-#quotient_model
+#quotient_model Ctor
 ```
 
-`#quotient_model` redefines every type of `Ns.Ctor` as a real type `Ns.X`, in dependency
-order: a block holding an annotated operator becomes the quotient by its laws (from an
-internal free copy, QuotientGen.lean); any other block becomes a plain copy, with the
-source's instances derived again. References to `Ctor` types become references to the new
-types, so users work with `Ns.Mode`, `Ns.ProcSet`, `Ns.Conf` and never with `Ctor`.
-Supported: `assoc`, `comm` and `id` together, one such operator per sort.
+`#quotient_model In` redefines every type of the namespace `In` in the namespace where it
+runs (here `Ns`), each a real type, in dependency order: a block holding an annotated
+operator becomes the quotient by its laws (from an internal free copy, QuotientGen.lean);
+any other block becomes a plain copy, with the source's instances derived again.
+References to the input's types become references to the new types: `In` is only the
+input, and nothing refers to it afterwards. Supported: `assoc`, `comm` and `id` together,
+one such operator per sort.
 -/
 
 namespace QuotientModel
 
 open Lean Meta Elab Command
 
-/-- What the user can use of a generated sort: the signatures of its public declarations,
-as Lean declared them (the internals, under `Internal`, are left out). -/
-def summary (i : Info) : MessageData :=
-  let c (n : Name) : MessageData := .ofConstName n
+/-- The theorems proved for a generated ACU sort: its laws and its multiset view. -/
+def proved (i : Info) : MessageData := Id.run do
+  let some (op, unit) := i.acu | return m!""
   let block (ns : List Name) : MessageData :=
     MessageData.joinSep (ns.map fun n => MessageData.signature n) "\n"
   let S := i.user
-  let ctors := i.ctors.toList.map (·.2)
-  match i.acu with
-  | none =>
-    m!"-- {c S}: its arguments taken modulo the laws of their sorts\n" ++
-    block (S :: ctors)
-  | some (op, unit) =>
-    let sub (pre : String) (n : Name) : Name := S ++ .mkSimple (pre ++ n.getString!)
-    let atoms := ctors.filter fun n => n != op && n != unit
-    m!"-- {c S}: {c op} associative, commutative, with identity {c unit}.\n" ++
-    m!"-- Think of it as a multiset of atoms: `=` is equality of those multisets.\n" ++
-    block (S :: ctors) ++
-    m!"\n\n-- the laws (`ac_rfl` proves equalities modulo them)\n" ++
-    let law (n : String) : Name := S ++ .mkSimple n
-    let (o, e) := (op.getString!, unit.getString!)
-    block [law s!"{o}_assoc", law s!"{o}_comm", law s!"{o}_{e}", law s!"{e}_{o}"] ++
-    m!"\n\n-- the atoms and the multiset view\n" ++
-    block ((S ++ `Atom) :: atoms.map (fun n => S ++ `Atom ++ .mkSimple n.getString!) ++
-      [S ++ `Atom.val, S ++ `toMultiset, S ++ `ofMultiset]) ++
-    m!"\n\n-- the bridge (simp lemmas)\n" ++
-    block ((unit :: op :: atoms).map (sub "toMultiset_" ·)) ++
-    m!"\n\n-- more on the view\n" ++
-    block [S ++ `ext_iff, S ++ `ofMultiset_add, S ++ `toMultiset_ofMultiset,
-      S ++ `ofMultiset_toMultiset]
+  let atoms := (i.ctors.toList.map (·.2)).filter fun n => n != op && n != unit
+  let sub (pre : String) (n : Name) : Name := S ++ .mkSimple (pre ++ n.getString!)
+  let (o, e) := (op.getString!, unit.getString!)
+  return block ([s!"{o}_assoc", s!"{o}_comm", s!"{o}_{e}", s!"{e}_{o}"].map (S ++ .mkSimple ·) ++
+    (S ++ `Atom) :: atoms.map (fun n => S ++ `Atom ++ .mkSimple n.getString!) ++
+    [S ++ `Atom.val, S ++ `toMultiset, S ++ `ofMultiset] ++
+    (unit :: op :: atoms).map (sub "toMultiset_" ·) ++
+    [S ++ `ext_iff, S ++ `ofMultiset_add, S ++ `toMultiset_ofMultiset, S ++ `ofMultiset_toMultiset])
+
+/-- The arguments of a constructor (or a lifted one), as binders `(x : T)`. -/
+def binders (c : Name) : MetaM String := do
+  let some ci := (← getEnv).find? c | return ""
+  forallTelescope ci.type fun xs _ => do
+    let parts ← xs.mapM fun x => do
+      let d ← x.fvarId!.getDecl
+      return s!" ({d.userName} : {← ppExpr d.type})"
+    return String.join parts.toList
+
+/-- The definition of a generated type, as an inductive type or a structure, with its laws
+when it is a quotient. -/
+def definition (t : Name) (ctors : List Name) (acu : Option (Name × Name)) : MetaM MessageData := do
+  let env ← getEnv
+  if acu.isNone && isStructure env t then
+    let fields ← forallTelescope (← getConstInfo ctors.head!).type fun xs _ => xs.mapM fun x => do
+      let d ← x.fvarId!.getDecl
+      return m!"\n  {d.userName} : {← ppExpr d.type}"
+    return m!"structure {MessageData.ofConstName t} where" ++ MessageData.joinSep fields.toList ""
+  let lines ← ctors.mapM fun c => do return m!"\n  | {c.getString!}{← binders c}"
+  let laws : MessageData := match acu with
+    | some (op, e) =>
+      let (o, z) := (op.getString!, e.getString!)
+      m!"\nquotient by\n  {o} ({o} a b) c = {o} a ({o} b c)\n  {o} a b = {o} b a\n  {o} a {z} = a"
+    | none => m!""
+  return m!"inductive {MessageData.ofConstName t} where" ++ MessageData.joinSep lines "" ++ laws
 
 /-! ## Declaring the laws: `attribute [assoc, comm, id e] op`, then `#quotient_model` -/
 
@@ -145,13 +156,14 @@ def ctorArgs (m : Name → Option Name) (c : Name) : MetaM (Array (String × Str
     let t := rename m d.type
     return (n, ← if let some c := t.constName? then pure (str c) else text t)
 
-/-- The declaration of a copy of the source type `n`, named `dst`, its constructors `dst.c`. -/
-def copyText (m : Name → Option Name) (n dst : Name) : MetaM String := do
+/-- The declaration of a copy of the source type `n`, named `dst`, its constructors `dst.c`; a
+structure stays a structure if `structs`. -/
+def copyText (m : Name → Option Name) (n dst : Name) (structs : Bool) : MetaM String := do
   let env ← getEnv
   let some (.inductInfo ii) := env.find? n | throwError "quotient_model: {n} is not an inductive type"
   unless ii.numParams == 0 && ii.numIndices == 0 do
     throwError "quotient_model: {n} has parameters or indices"
-  if isStructure env n && dst == userName n then
+  if structs && isStructure env n then
     let some (.ctorInfo ci) := env.find? ii.ctors.head! | unreachable!
     let fields ← ctorArgs m ci.name
     let mk := if ci.name.getString! == "mk" then "" else s!"  {ci.name.getString!} ::\n"
@@ -170,18 +182,26 @@ def derivable : List Name := [``DecidableEq, ``BEq, ``Hashable, ``Repr, ``Inhabi
 one level up, each a real type: a quotient by the declared laws for a block holding an
 annotated operator (built from an internal free copy, `X.Internal.Free`), a plain copy for
 any other block. References to `Ctor` types become references to the new types. -/
-syntax (name := quotientModel) "#quotient_model" : command
+syntax (name := quotientModel) "#quotient_model " ident : command
 
 @[command_elab quotientModel] def elabQuotientModel : CommandElab := fun stx => do
+  let `(#quotient_model $input) := stx | throwUnsupportedSyntax
   let env ← getEnv
-  let src := (← getCurrNamespace) ++ `Ctor
-  -- the source types: the inductive types directly in `Ctor`, in this file
-  let types := env.constants.map₂.toList.filterMap fun (n, ci) => match ci with
-    | .inductInfo _ => if n.getPrefix == src then some n else none
+  let dst ← getCurrNamespace
+  -- the input namespace, relative to the current one or absolute
+  let inTypes (ns : Name) : List Name := env.constants.map₂.toList.filterMap fun (n, ci) =>
+    match ci with
+    | .inductInfo _ => if n.getPrefix == ns then some n else none
     | _ => none
+  let src := if (inTypes (dst ++ input.getId)).isEmpty then input.getId else dst ++ input.getId
+  -- an input name's new name, and the internal free copy of an input type
+  let rebase (n : Name) : Name := n.replacePrefix src dst
+  let freeName (n : Name) : Name := rebase n ++ `Internal ++ `Free
+  -- the source types: the inductive types directly in `Ctor`, in this file
+  let types := inTypes src
   if types.isEmpty then throwError "quotient_model: no inductive types in {src}"
-  if let some n := types.find? fun n => env.contains (userName n) then
-    throwError "quotient_model: {userName n} exists already: declare the whole signature in \
+  if let some n := types.find? fun n => env.contains (rebase n) then
+    throwError "quotient_model: {rebase n} exists already: declare the whole signature in \
       {src}, and run #quotient_model once"
   -- the laws: the supported combination, one operator per sort
   let mut acus : Array Acu := #[]
@@ -219,14 +239,16 @@ syntax (name := quotientModel) "#quotient_model" : command
   let quotiented := order.filter fun b => acus.any fun a => b.contains a.sort
   let isQ (n : Name) : Bool := quotiented.any (·.contains n)
   let users (n : Name) : Option Name :=
-    if n.getPrefix == src then some (userName n)
-    else if n.getPrefix.getPrefix == src then some (userName n) else none
+    if n.getPrefix == src || n.getPrefix.getPrefix == src then some (rebase n) else none
   let elabText (c : String) : CommandElabM Unit := do
     match Parser.runParserCategory (← getEnv) `command c with
     | .ok s => elabCommand (atRef stx s)
     | .error err => throwError "quotient_model: cannot parse the generated\n{c}\n{err}"
   let mut infos : Array Info := #[]
-  let mut copies : Array Name := #[]
+  let mut defs : Array MessageData := #[]
+  -- a block's definitions, mutual if several
+  let shown (ds : List MessageData) : MessageData :=
+    if ds.length == 1 then ds.head! else m!"mutual\n" ++ MessageData.joinSep ds "\n" ++ m!"\nend"
   for b in order do
     if isQ b.head! then
       -- the internal free copy, then its quotient
@@ -234,7 +256,7 @@ syntax (name := quotientModel) "#quotient_model" : command
         if b.contains n then some (freeName n)
         else if b.contains n.getPrefix then some (freeName n.getPrefix ++ .mkSimple n.getString!)
         else users n
-      let decls ← liftTermElabM <| b.mapM fun n => copyText toFree n (freeName n)
+      let decls ← liftTermElabM <| b.mapM fun n => copyText toFree n (freeName n) false
       elabText ("mutual\n" ++ String.join decls ++ "end")
       let names := b.toArray.map freeName
       let acusB : Array Acu := (acus.filter fun a => b.contains a.sort).map fun a =>
@@ -251,9 +273,12 @@ syntax (name := quotientModel) "#quotient_model" : command
         let ctors := ii.ctors.toArray.map fun c => (c, userName c)
         let info : Info := { user := userName n, free := n, ctors, acu }
         infos := infos.push info
+      let blockInfos := infos.filter fun i => names.contains i.free
+      defs := defs.push (shown (← liftTermElabM <| blockInfos.toList.mapM fun i =>
+        definition i.user (i.ctors.toList.map (·.2)) i.acu))
     else
       -- a plain copy, with the source's instances derived again
-      let decls ← liftTermElabM <| b.mapM fun n => copyText users n (userName n)
+      let decls ← liftTermElabM <| b.mapM fun n => copyText users n (rebase n) true
       elabText (if b.length == 1 then decls.head! else "mutual\n" ++ String.join decls ++ "end")
       for cls in derivable do
         let has ← liftTermElabM <| b.allM fun n => do
@@ -262,14 +287,16 @@ syntax (name := quotientModel) "#quotient_model" : command
             return true
           catch _ => return false
         if has then
-          let targets := ", ".intercalate (b.map fun n => str (userName n))
+          let targets := ", ".intercalate (b.map fun n => str (rebase n))
           try elabText s!"deriving instance {cls} for {targets}"
           catch _ => logWarning m!"quotient_model: could not derive {cls} for {targets} again"
-      copies := copies ++ b.toArray.map userName
+      defs := defs.push (shown (← liftTermElabM <| b.mapM fun n => do
+        let some (.inductInfo ii) := (← getEnv).find? (rebase n) | unreachable!
+        definition (rebase n) ii.ctors none))
   for i in infos do modifyEnv (registry.addEntry · i)
   modifyEnv fun env => pending.setState env #[]
-  let copyMsg : MessageData := if copies.isEmpty then m!"" else
-    m!"\n\n-- copies (no laws): " ++ MessageData.joinSep (copies.toList.map fun n => .ofConstName n) ", "
-  logInfo (MessageData.joinSep (infos.toList.map summary) "\n\n" ++ copyMsg)
+  let theorems := (infos.filter (·.acu.isSome)).toList.map proved
+  logInfo (MessageData.joinSep defs.toList "\n\n" ++
+    (if theorems.isEmpty then m!"" else m!"\n\n-- proved\n" ++ MessageData.joinSep theorems "\n"))
 
 end QuotientModel

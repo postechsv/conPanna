@@ -57,10 +57,10 @@ inductive Choice where
   | plus (M N : Choice)
 end
 
+attribute [assoc, comm, id Proc.nil] Proc.par
+attribute [assoc, comm, id Choice.zero] Choice.plus
 end Ctor
 
-attribute [assoc, comm, id Ctor.Proc.nil] Ctor.Proc.par
-attribute [assoc, comm, id Ctor.Choice.zero] Ctor.Choice.plus
-#quotient_model
+#quotient_model Ctor
 
 end CCS

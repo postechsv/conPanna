@@ -24,11 +24,11 @@ inductive Baskets where
   | basket (x : Basket)
   | addB (X Y : Baskets)
 
+attribute [assoc, comm, id Fruits.noFruit] Fruits.addF
+attribute [assoc, comm, id Baskets.noBasket] Baskets.addB
 end Ctor
 
-attribute [assoc, comm, id Ctor.Fruits.noFruit] Ctor.Fruits.addF
-attribute [assoc, comm, id Ctor.Baskets.noBasket] Ctor.Baskets.addB
-#quotient_model
+#quotient_model Ctor
 
 open Fruit Basket Fruits Baskets
 

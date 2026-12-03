@@ -14,10 +14,10 @@ inductive Bag where
   | empty
   | single (e : Elem)
   | union (X Y : Bag)
+attribute [assoc, comm, id Bag.empty] Bag.union
 end Ctor
 
-attribute [assoc, comm, id Ctor.Bag.empty] Ctor.Bag.union
-#quotient_model
+#quotient_model Ctor
 
 open Bag
 

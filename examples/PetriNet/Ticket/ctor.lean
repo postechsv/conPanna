@@ -21,10 +21,10 @@ inductive Marking where
   | t1
   | t2
   | union (M N : Marking)
+attribute [assoc, comm, id Marking.empty] Marking.union
 end Ctor
 
-attribute [assoc, comm, id Ctor.Marking.empty] Ctor.Marking.union
-#quotient_model
+#quotient_model Ctor
 
 open PetriNet Marking in
 /-- The markings of the machine are a Petri net's: their atoms are the places. -/

@@ -16,10 +16,10 @@ inductive Forest where
   | single (t : Tree)
   | union (f g : Forest)
 end
+attribute [assoc, comm, id Forest.empty] Forest.union
 end Ctor
 
-attribute [assoc, comm, id Ctor.Forest.empty] Ctor.Forest.union
-#quotient_model
+#quotient_model Ctor
 
 open Tree Forest
 

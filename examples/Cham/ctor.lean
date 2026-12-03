@@ -18,9 +18,9 @@ inductive Solution where
   | tok
   | cell (S : Solution)
   | union (S T : Solution)
+attribute [assoc, comm, id Solution.empty] Solution.union
 end Ctor
 
-attribute [assoc, comm, id Ctor.Solution.empty] Ctor.Solution.union
-#quotient_model
+#quotient_model Ctor
 
 end Cham

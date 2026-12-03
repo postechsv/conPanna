@@ -6,9 +6,9 @@ namespace FuzzFLAT
 namespace Ctor
 inductive Bag where
   | empty | a | b | c | union (x y : Bag)
+attribute [assoc, comm, id Bag.empty] Bag.union
 end Ctor
-attribute [assoc, comm, id Ctor.Bag.empty] Ctor.Bag.union
-#quotient_model
+#quotient_model Ctor
 structure Sys2 where
   p : Bag
   q : Bag
@@ -27,9 +27,9 @@ namespace FuzzCHAM
 namespace Ctor
 inductive Sol where
   | empty | tok | cell (S : Sol) | union (x y : Sol)
+attribute [assoc, comm, id Sol.empty] Sol.union
 end Ctor
-attribute [assoc, comm, id Ctor.Sol.empty] Ctor.Sol.union
-#quotient_model
+#quotient_model Ctor
 structure Sys2 where
   p : Sol
   q : Sol
@@ -52,9 +52,9 @@ inductive Bag where
 inductive Box where
   | k (B : Bag)
 end
+attribute [assoc, comm, id Bag.empty] Bag.union
 end Ctor
-attribute [assoc, comm, id Ctor.Bag.empty] Ctor.Bag.union
-#quotient_model
+#quotient_model Ctor
 structure Sys2 where
   p : Bag
   q : Bag
@@ -77,10 +77,10 @@ inductive Proc where
 inductive Choice where
   | zero | pre (P : Proc) | tau | plus (M N : Choice)
 end
+attribute [assoc, comm, id Proc.nil] Proc.par
+attribute [assoc, comm, id Choice.zero] Choice.plus
 end Ctor
-attribute [assoc, comm, id Ctor.Proc.nil] Ctor.Proc.par
-attribute [assoc, comm, id Ctor.Choice.zero] Ctor.Choice.plus
-#quotient_model
+#quotient_model Ctor
 structure Sys2 where
   p : Proc
   q : Proc
@@ -99,9 +99,9 @@ namespace FuzzNUMS
 namespace Ctor
 inductive Bag where
   | empty | w (n : Nat) | c (n m : Nat) | union (x y : Bag)
+attribute [assoc, comm, id Bag.empty] Bag.union
 end Ctor
-attribute [assoc, comm, id Ctor.Bag.empty] Ctor.Bag.union
-#quotient_model
+#quotient_model Ctor
 structure Sys2 where
   p : Bag
   q : Bag
@@ -124,10 +124,10 @@ inductive Bag where
 inductive Pot where
   | nil | m (n : Nat) | r (B : Bag) | su (x y : Pot)
 end
+attribute [assoc, comm, id Bag.none] Bag.bu
+attribute [assoc, comm, id Pot.nil] Pot.su
 end Ctor
-attribute [assoc, comm, id Ctor.Bag.none] Ctor.Bag.bu
-attribute [assoc, comm, id Ctor.Pot.nil] Ctor.Pot.su
-#quotient_model
+#quotient_model Ctor
 structure Conf where
   b : Bag
   p : Pot

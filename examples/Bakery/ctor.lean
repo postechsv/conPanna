@@ -26,10 +26,10 @@ structure Conf where
   serving : Nat
   procs : ProcSet
 
+attribute [assoc, comm, id ProcSet.empty] ProcSet.union
 end Ctor
 
-attribute [assoc, comm, id Ctor.ProcSet.empty] Ctor.ProcSet.union
-#quotient_model
+#quotient_model Ctor
 
 /-! The model as the Maude module the tools work in (written to `producer/.cache`). -/
 #dump_model Conf
