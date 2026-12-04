@@ -134,3 +134,12 @@ reaches `X'` through `X' = X` (ELIM, or CLASH by size if it is cyclic).
 
 Results: fuzzer 1200 of 1200 (seeds 11, 3, 29); producer regression 259/259; the former
 loops (`tests/cyclic/`) and 363 fuzz problems certified in Lean (`tests/fuzzlean/`).
+
+## Abstract replaced by FSCD-style alien equations (2026-12-04)
+
+ACU-Solve now gives every selected vector its fresh variable `Z_k` (not only the alien-free
+ones) and adds `alien = Z_k` for each alien, with θ applied to these equations too, as in
+FSCD 2022. So the binding of `X` reaches the `X` inside `cell(X)`, and the ABSTRACT rule is
+gone (checker, proof, tactic, producer). The producer eliminates `Z_k := alien` next, which
+gives back Maude's state wherever the aliens hold no variable of their own system.
+

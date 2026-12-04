@@ -155,13 +155,6 @@ def steps (t : Tbl) (udf : Udf) (ids ans : Array String) (vars : Std.HashMap Str
           | throwError "reflect: no witness for #{j + 1}"
         ws := ws.push (← term p.items[1]!)
       return mkApp2 (C `cover) (nat ai) (← list termTy ws.toList)
-    | "abstract" =>
-      let (x, _) ← vidx ((kw a ":var").get!.atom!)
-      -- in the checker's normal form, as the state's terms
-      let normT (k : String) : MetaM Expr := do
-        return mkAppN (mkConst ``Reflect.norm) #[t.model, sortsE, ← term (kw a k).get!]
-      return mkAppN (C `abstract) #[nat eq, nat x, ← normT ":term", ← normT ":lhs",
-        ← normT ":rhs", nat ps[0]!]
     | "acu-solve" =>
       let some (f, _) := t.acuName[(kw a ":op").get!.atom!]? | throwError "reflect: unknown ACU operator"
       let i := (kw a ":eqs").get!.items[0]!.nat!

@@ -49,6 +49,16 @@ the basis size.
 - [ ] Pass the certificate's basis from `certify_comp` (certificates already carry it).
 - [ ] Measure kernel time and memory on `tests/fuzzlean/` and on large synthetic steps.
 
+## Next: version the certificate cache
+
+`narrow` stores each certificate in `producer/.cache/udf/<key>.udf`, where the key is a hash of
+the claim only (`UdfStore.claim`). After a change to the calculus or to the certificate format,
+`certify_comp` still loads the old certificates, and the kernel rejects them (seen after the
+FSCD-style ACU-Solve change: 4 Bakery obligations failed until the cache was moved aside).
+
+- [ ] Put a format version (or a hash of the checker's rules) into the key, so a change of the
+      calculus invalidates the cache.
+
 ## Later: two ACU operators on one sort
 
 **The case.** One sort with two ACU operators, freely mixed:
@@ -76,7 +86,7 @@ a free constructor (CCS: sums only under `choice`), giving each operator its own
 exact; that is what `examples/CCS` does.
 
 **What it would take.** The combination method in the checker's calculus: purification (as
-ABSTRACT), guessing which theory owns each variable and which variables are identified, and
+ACU-Solve's alien equations `alien = Z`), guessing which theory owns each variable and which variables are identified, and
 collapse branches; a model interface where a sort is no longer one multiset view.
 
 **The core difficulty: collapsing aliens.** An *alien* is a subterm headed by the other

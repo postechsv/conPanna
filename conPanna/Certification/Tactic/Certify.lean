@@ -37,13 +37,6 @@ elab "certify_comp" : tactic => withMainContext do
   for i in [0:sorts.size] do vars := vars.insert s!"X{i + 1}" (i, sorts[i]!)
   for id in ids do
     let some stp := udf.steps[id]? | throwError "certify_comp: no step {id}"
-    if stp.rule == "abstract" then
-      let z := (kw stp.args ":var").get!.atom!
-      let some si := t.sortIdx[(kw stp.args ":sort").get!.atom!]?
-        | throwError "certify_comp: unknown sort in abstract step"
-      if !vars.contains z then
-        vars := vars.insert z (sorts.size, si)
-        sorts := sorts.push si
     if stp.rule == "acu-solve" then
       let some (f, _) := t.acuName[(kw stp.args ":op").get!.atom!]?
         | throwError "certify_comp: unknown ACU operator"

@@ -122,26 +122,23 @@ receive an element. Version 1 accepts only its default.
 lies in exactly one selected vector (Σ_{k∈S} v_k[j] = 1 for each alien j), and it
 *includes every alien-free vector*. The legal selections are exactly the maximal ones;
 `:selections` must list all of them, in any order, each with a fresh variable for each of
-its alien-free vectors (in order of their positions). The basis may be empty; then the
+its vectors (in the order the selection lists them). The basis may be empty; then the
 only legal selection, if no alien needs covering, is the empty one, which maps every bag
 variable to the identity.
 
-**Premise of a selection S.** For each selected alien-free vector v_k, its fresh variable
-Z_k stands for a multiset; for each selected vector v_k with aliens A_k = {u_j : v_k[j] = 1},
-the representative r_k is the first alien of A_k. The substitution θ_S maps each bag
-variable u_j to
+**Premise of a selection S.** Each selected vector v_k gets its fresh variable Z_k, which
+stands for the elements spread as v_k. The substitution θ_S maps each bag variable u_j to
 
-    θ_S(u_j) = ⋃_{k∈S, A_k=∅} v_k[j] · Z_k  ∪  ⋃_{k∈S, A_k≠∅} v_k[j] · {r_k}
+    θ_S(u_j) = ⋃_{k∈S} v_k[j] · Z_k
 
 and the premise is
 
-    ⟨θ_S∘α ; (u = r_k for u ∈ A_k, u ≠ r_k, k ∈ S),  θ_S(E∖eqs)⟩
+    ⟨θ_S∘α ; θ_S(u_j = Z_k for each alien u_j and the k ∈ S with v_k[j] = 1),  θ_S(E∖eqs)⟩
 
-Version 1 requires that no alien contains a bag variable of the system, so θ_S leaves the
-aliens and these pending equations unchanged. (In the models so far, aliens lie under a
-free constructor of another sort, and hold variables of other operators.)
-
-so aliens selected together become pending equations, solved by the free rules.
+A vector with aliens stands for exactly one element, the alien: the pending equation says
+so, and aliens of the same vector get the same Z_k, so they become equal. θ_S also reaches
+the bag variables inside the aliens (`X + cell(X)`). The pending equations are solved by
+the free rules (ELIM `Z_k := alien`, DECOMP, CLASH).
 
 **Checker obligations.**
 

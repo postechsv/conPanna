@@ -1,11 +1,11 @@
 import conPanna.Certification.Tactic.Certify
 
-/-! An atom holding a bag variable of its own equation, `X + cell(X) ≟ Y + cell(Z)`: the
-certificate names `cell(X)` by a fresh variable (ABSTRACT) before the ACU step. -/
+/-! An atom holding a bag variable of its own equation, `X + cell(X) ≟ Y + cell(Z)`: ACU-Solve's
+alien equations (`cell(X) = Z₁`, with `X`'s binding applied) carry the binding into the atom. -/
 
 open Unification
 
-namespace UdfTest.Abstract
+namespace UdfTest.AlienVar
 
 namespace Ctor
 inductive Sol where
@@ -34,4 +34,4 @@ theorem complete : Unification.complete problem answers := by
 theorem sound : Unification.sound problem answers := by
   certify_sound
 
-end UdfTest.Abstract
+end UdfTest.AlienVar

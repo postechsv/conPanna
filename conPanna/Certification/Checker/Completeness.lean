@@ -191,59 +191,6 @@ theorem run_sound (hM : M.Lawful) (c : Cert) (as : List (LAns M c.sh))
         simp only [Nat.zero_add] at this
         rw [this]; rfl), himg y hy] at e2
       exact Option.some.inj (Option.some.inj e2)
-  | abstract i x t l' r' p =>
-    cases hE : nth E i with
-    | none => simp [hE] at h
-    | some lr =>
-      obtain ⟨l, r⟩ := lr
-      simp only [hE, Bool.and_eq_true, beq_iff_eq, Bool.not_eq_true', List.any_eq_false,
-        Bool.or_eq_true] at h
-      obtain ⟨⟨⟨⟨⟨⟨⟨hsort, hxt⟩, hxα⟩, hxE⟩, hxlr⟩, hl⟩, hr⟩, hrun⟩ := h
-      rw [beq_iff] at hl hr
-      obtain ⟨v, hv1, hv2⟩ := hsol.2 _ (mem_of_nth hE)
-      -- the extended valuation: `x` takes the value of `t`
-      let σ : Nat → Option Term := fun y => if y = x then some t else none
-      let ρ' := substV ρ σ
-      have hρ'x : ρ' x = M.eval ρ t := by simp [ρ', substV, σ]
-      have hρ'y : ∀ y, y ≠ x → ρ' y = ρ y := fun y hy => by
-        simp [ρ', substV, σ, hy]
-      -- a term without `x` evaluates the same
-      have hsame : ∀ u, occursT x u = false → M.eval ρ' u = M.eval ρ u := fun u hu =>
-        eval_congr u fun y hy => hρ'y y (by rintro rfl; rw [hy] at hu; cases hu)
-      -- the new sides evaluate as the old ones
-      have hl' : M.eval ρ' l' = some v := by
-        rw [← hv1, hl, eval_norm hM hsol.1, eval_subst]
-      have hr' : M.eval ρ' r' = some v := by
-        rw [← hv2, hr, eval_norm hM hsol.1, eval_subst]
-      -- so `t` evaluates: `x` occurs in a side
-      have htdef : (M.eval ρ t).isSome := by
-        rw [← hρ'x]
-        rcases hxlr with hx | hx
-        · exact eval_def hl' x hx
-        · exact eval_def hr' x hx
-      obtain ⟨w, hw⟩ := Option.isSome_iff_exists.1 htdef
-      have hws : M.WS c.sorts ρ' := fun y u hu => by
-        by_cases hy : y = x
-        · subst hy
-          rw [hρ'x, hw] at hu
-          cases hu
-          rw [← nth_eq_getElem?, hsort]
-          exact M.tsort_eval hsol.1 hw
-        · rw [hρ'y y hy] at hu; exact hsol.1 y u hu
-      refine ih p α _ hrun ρ' γ ⟨hws, fun e he => ?_⟩ ?_
-      · simp only [List.mem_cons] at he
-        rcases he with rfl | rfl | he
-        · refine ⟨w, ?_, ?_⟩
-          · simp only [eval]; rw [hρ'x, hw]
-          · rw [hsame t hxt, hw]
-        · exact ⟨v, hl', hr'⟩
-        · obtain ⟨u, hu1, hu2⟩ := hsol.2 e (List.mem_of_mem_eraseIdx he)
-          have hx := hxE e (List.mem_of_mem_eraseIdx he)
-          have hx1 : occursT x e.1 = false := Bool.eq_false_iff.2 fun h => hx (Or.inl h)
-          have hx2 : occursT x e.2 = false := Bool.eq_false_iff.2 fun h => hx (Or.inr h)
-          exact ⟨u, by rw [hsame _ hx1, hu1], by rw [hsame _ hx2, hu2]⟩
-      · rw [← hα]
-        exact List.map_congr_left fun u hu => hsame u (Bool.eq_false_iff.2 (hxα u hu))
   | acu f i unk mults sels ps =>
     cases hp : acuSolve M c.sorts α E f i unk mults sels with
     | none => simp [hp] at h

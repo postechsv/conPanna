@@ -176,15 +176,6 @@ def subst(t, s):
     return A(t.op, tuple(subst(a, s) for a in t.args)) if t.args else t
 
 
-def replace(t, s, x):
-    """t with every occurrence of the subterm s replaced by x."""
-    if t == s:
-        return x
-    if isinstance(t, A):
-        return A(t.op, tuple(replace(a, s, x) for a in t.args))
-    return t
-
-
 def occurs(v, t):
     return any(x == v for x in walk(t))
 
@@ -310,6 +301,8 @@ class Deriv:
         sig = self.sig
         if l == r:
             return "delete", None
+        if isinstance(l, V) and isinstance(r, V) and sig.var_op(r) and not sig.var_op(l):
+            l, r = r, l                      # bind the bag variable (a vector's Z := its alien)
         # a ground equation is decomposed like any other (the checker's GROUND refutes only
         # two free terms, not ACU ones)
         for v, t in ((l, r), (r, l)):
@@ -410,19 +403,16 @@ class Deriv:
         """The sort of a constructor term (an alien)."""
         return next(c for n, _, c in self.sig.ops if n == t.op)
 
-    def own_acu(self, E, kinds, alpha, ren, at=None, at_op=None):
+    def own_acu(self, E, kinds, alpha, ren):
         """The ACU step on the first ACU equation, computed as the checker computes it
-        (Check.lean: argumentsOk, Dio.basis, Dio.selections, theta, pendingOf); below it the
-        derivation is ours (no Maude branch). An alien holding an unknown of its own equation
-        is first named by a fresh variable (ABSTRACT)."""
+        (DeepCalculus.lean: argumentsOk, Dio.basis, Dio.selections, theta, pendingOf); below it
+        the derivation is ours (no Maude branch)."""
         sig = self.sig
         self.own_steps += 1
         if self.own_steps > 2000:
             raise ValueError("our own derivation does not terminate within its budget")
-        # the ACU equation: the first one, or `at` (just abstracted, to be solved before its
-        # abstraction equation is eliminated again)
-        i = at if at is not None else next(j for j, (k, _) in enumerate(kinds) if k == "acu")
-        op = kinds[i][1] if at is None else at_op
+        i = next(j for j, (k, _) in enumerate(kinds) if k == "acu")
+        op = kinds[i][1]
         l, r = E[i]
         net = {}
         for side, sgn in ((l, 1), (r, -1)):
@@ -452,42 +442,20 @@ class Deriv:
         adm = [v for v in vectors(n, 2 * M) if any(v) and admissible(v)]
         basis = [v for v in adm if not any(w != v and all(a <= b for a, b in zip(w, v)) for w in adm)]
         sels = legal(basis, bounds)
-        # ABSTRACT an unknown occurring inside an alien of its own equation: that occurrence
-        # becomes a fresh copy x' (with x' = x), so the alien stays one atom, independent of
-        # the unknowns; the selection's binding of x then reaches x' through x' = x (ELIM, or
-        # CLASH by size if it is cyclic). Unless the step has no selection (it then refutes the
-        # equation as it stands).
-        uvars = [t for t in unk if isinstance(t, V)]
-        inside = [u for u in uvars if any(isinstance(t, A) and occurs(u, t) for t in unk)]
-        if inside and sels:
-            u = inside[0]
-            x = self.fresh_var(u.sort)
-
-            def side(e):
-                # the summands: keep the top-level occurrences of u, rename those in aliens
-                parts = [p if isinstance(p, V) else replace(p, u, x) for p in sig.elems(e, op)]
-                return sig.norm(A(op, tuple(parts)))
-            l2, r2 = side(l), side(r)
-            st = self.step("abstract", f":eq {i} :var {x.name} :sort {x.sort} :term {sexp(u)}"
-                                       f" :lhs {sexp(l2)} :rhs {sexp(r2)}")
-            E2 = [(x, u), (l2, r2)] + E[:i] + E[i + 1:]
-            st[3] = [self.own_acu(E2, None, alpha, ren, at=1, at_op=op)]
-            return st[0]
         st = self.step("acu-solve")
         sel_text, premises = [], []
         alien = [j for j in range(n) if bounds[j] == 1]
         for S in sels:
             Z, th, pending = {}, {}, []
             for k in S:
-                aliens = [unk[j] for j in alien if basis[k][j]]
-                Z[k] = aliens[0] if aliens else self.fresh(op)
-                pending += [(u, aliens[0]) for u in aliens[1:]]
+                Z[k] = self.fresh(op)
+                pending += [(unk[j], Z[k]) for j in alien if basis[k][j]]
             for j, u in enumerate(unk):
                 if bounds[j] == INF:
                     th[u] = A(op, tuple(Z[k] for k in S for _ in range(basis[k][j])))
-            E2, alpha2, ren2 = self.apply(th, E[:i] + E[i + 1:], alpha, ren)
-            premises.append(self.derive(pending + E2, alpha2, None, 0, ren2))
-            fresh = [Z[k].name for k in S if not any(basis[k][j] for j in alien)]
+            E2, alpha2, ren2 = self.apply(th, pending + E[:i] + E[i + 1:], alpha, ren)
+            premises.append(self.derive(E2, alpha2, None, 0, ren2))
+            fresh = [Z[k].name for k in S]
             sel_text.append(f"(sel ({' '.join(map(str, S))}) :fresh ({' '.join(fresh)}))")
         bd = lambda b: "inf" if b == INF else str(b)
         st[2] = (f":op {op} :eqs ({i})\n   :unknowns ({' '.join(map(sexp, unk))})"
@@ -497,14 +465,6 @@ class Deriv:
                  f"\n   :selections ({' '.join(sel_text)})")
         st[3] = premises
         return st[0]
-
-    def fresh_var(self, sort):
-        while True:
-            self.nr_fresh += 1
-            name = f"Z{self.nr_fresh}"
-            if name not in self.used:
-                self.used.add(name)
-                return V(name, sort)
 
     def leaf_id(self, branch, pos):
         """The number of the unifier Maude finds at the end of this branch (filtered mode):
@@ -669,9 +629,8 @@ class Deriv:
                 alien = [j for j, b in enumerate(boundsB) if b == 1]
                 Z, th, pending = {}, {}, []
                 for p in sB:
-                    aliens = [UB[j] for j in alien if basisB[p][j]]
-                    Z[p] = aliens[0] if aliens else self.fresh(sy.op)
-                    pending += [(u, aliens[0]) for u in aliens[1:]]
+                    Z[p] = self.fresh(sy.op)
+                    pending += [(UB[j], Z[p]) for j in alien if basisB[p][j]]
                 for j, u in enumerate(UB):
                     if boundsB[j] == INF:
                         th[u] = A(sy.op, tuple(Z[p] for p in sB for _ in range(basisB[p][j])))
@@ -692,7 +651,7 @@ class Deriv:
                                     if sorted(k for k in sm if k in mine) == sorted(chosen2)), chosen2)
                     b, ren3 = follow(s_maude, extra, ren2)
                     premises.append(self.derive(E2, alpha2, b, 0, ren3))
-                fresh = [Z[p].name for p in sB if not any(basisB[p][j] for j in alien)]
+                fresh = [Z[p].name for p in sB]
                 sel_text.append(f"(sel ({' '.join(map(str, sB))}) :fresh ({' '.join(fresh)}))")
             st[2] = (f":op {sy.op} :eqs ({' '.join(map(str, here))})\n   :unknowns ({' '.join(map(sexp, UB))})"
                      f"\n   :bounds ({' '.join(map(bd, boundsB))})"

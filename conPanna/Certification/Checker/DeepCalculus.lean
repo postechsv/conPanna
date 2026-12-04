@@ -10,7 +10,7 @@ The certification rules, in this file:
 
 | What | Where |
 |---|---|
-| The rules as certificate data (`delete`, `decomp`, `elim`, `clash`, `cover`, `acu`, `abstract`) | `inductive Rule` |
+| The rules as certificate data (`delete`, `decomp`, `elim`, `clash`, `cover`, `acu`) | `inductive Rule` |
 | What each rule checks and which premise states it produces | `run`, one case per rule |
 | ACU-Solve's premises (argument check, basis, selections, new states) | `acuSolve` |
 | ACU-Solve's arithmetic: `Dio(s,t)`, its basis (min Adm) and selections | `Dio`, `Dio.basis`, `Dio.selections` |
@@ -86,9 +86,6 @@ inductive Rule where
   its new variables; and the step proving each premise. -/
   | acu (f i : Nat) (unk : List Term) (mults : List Int) (sels : List (List Nat × List Nat))
       (ps : List Nat)
-  /-- ABSTRACT on equation `i`: name the subterm `t` by the fresh variable `x`. The equation
-  becomes `l = r` (where `t` is replaced by `x`), and `x = t` is added. -/
-  | abstract (i x : Nat) (t l r : Term) (p : Nat)
 
 /-- A claim about the problem `lhs = rhs` over the context `sh` (variables
 `0 … sh.size - 1`) and its answers: their completeness, or their soundness. -/
@@ -277,22 +274,19 @@ def alienFree (k : Nat) : Bool :=
 def aliensOf (k : Nat) : List Nat :=
   (List.range unk.length).filter fun j => isAlien alien j && entry basis k j != 0
 
-/-- The representative of selected vector `k`: its fresh variable, or its first alien. -/
-def rep (S fresh : List Nat) (k : Nat) : Term :=
-  if alienFree unk alien basis k then var (nthD fresh ((S.filter (alienFree unk alien basis)).idxOf k) 0)
-  else nthD unk ((aliensOf unk alien basis k).headD 0) (var 0)
+/-- The variable of selected vector `k`: the fresh variable at its position in `S`. -/
+def zvar (S fresh : List Nat) (k : Nat) : Term := var (nthD fresh (S.idxOf k) 0)
 
-/-- `θ_S`: each bag variable becomes the sum of its share of the selected vectors. -/
+/-- `θ_S`: each bag variable becomes the sum of its share of the selected vectors' variables. -/
 def theta (S fresh : List Nat) (x : Nat) : Option Term :=
   ((List.range unk.length).find? fun j => !isAlien alien j && beq (nthD unk j (var 0)) (var x)).map
-    fun j => acu f (S.flatMap fun k =>
-      List.replicate (entry basis k j) (rep unk alien basis S fresh k))
+    fun j => acu f (S.flatMap fun k => List.replicate (entry basis k j) (zvar S fresh k))
 
-/-- The pending equations of a selection: the other aliens of a selected vector equal its
-representative. -/
+/-- The pending equations of a selection: each alien equals the variable of the selected
+vector marking it. -/
 def pendingOf (S fresh : List Nat) : List Eqn :=
-  S.flatMap fun k => ((aliensOf unk alien basis k).drop 1).map fun j =>
-    (nthD unk j (var 0), rep unk alien basis S fresh k)
+  S.flatMap fun k => (aliensOf unk alien basis k).map fun j =>
+    (nthD unk j (var 0), zvar S fresh k)
 
 end Acu
 
@@ -352,7 +346,7 @@ def dioOf (us : List Term) (ms : List Int) : Dio :=
 selection, in the order of `Dio.selections`. The certificate lists the arguments (`unk`)
 with their multiplicities (`mults`), which fixes their order, and each selection (`sels`):
 its elements in its own order (a permutation of the computed one; the order of the pending
-equations follows it), and its new variables. `none` if the listing is wrong, or the equation does not have the form of the rule: both
+equations follows it), and its new variables, one per element. `none` if the listing is wrong, or the equation does not have the form of the rule: both
 sides of the bag sort, and every argument an atom (a constructor term) or a bag variable. -/
 def acuSolve (vs : List Nat) (α : List Term) (E : List Eqn) (f i : Nat) (unk : List Term)
     (mults : List Int) (sels : List (List Nat × List Nat)) : Option (List (List Term × List Eqn)) :=
@@ -371,11 +365,12 @@ def acuSolve (vs : List Nat) (α : List Term) (E : List Eqn) (f i : Nat) (unk : 
         (List.range unk.length).all (fun j => nthD sh.nonVar j false || isBagVar (nthD unk j (var 0))) &&
         sh.selections.length == sels.length &&
         (sh.selections.zip sels).all (fun (C, S, z) => S.isPerm C &&
-          z.length == (S.filter (alienFree unk sh.nonVar B)).length && freshOk vs A.bag α E z) then
+          z.length == S.length && freshOk vs A.bag α E z) then
       some <| sels.map fun (S, z) =>
         let θ := theta f unk sh.nonVar B S z
         let upd := acuUpd M vs bagVars θ
-        (α.map upd, pendingOf unk sh.nonVar B S z ++ (E.eraseIdx i).map fun e => (upd e.1, upd e.2))
+        (α.map upd, (pendingOf unk sh.nonVar B S z).map (fun e => (upd e.1, e.2)) ++
+          (E.eraseIdx i).map fun e => (upd e.1, upd e.2))
     else none
   | _, _ => none
 
@@ -418,14 +413,6 @@ def run (c : Cert) : Nat → Nat → List Term → List Eqn → Bool
         ((List.range A.sh.size).all fun j => A.img.any (occursT j)) &&
         ((List.range w.length).all fun j => tsort M c.sorts (nthD w j (var 0)) == nth A.sh.sorts j) &&
         (α.zip A.img).all fun (t, u) => beq t (norm M c.sorts (subst (nth w) u))
-      | none => false
-    | some (.abstract i x t l' r' p) => match nth E i with
-      | some (l, r) =>
-        let σ := fun y => if y == x then some t else none
-        nth c.sorts x == tsort M c.sorts t && !occursT x t && !(α.any (occursT x)) &&
-          !(E.any fun e => occursT x e.1 || occursT x e.2) && (occursT x l' || occursT x r') &&
-          beq l (norm M c.sorts (subst σ l')) && beq r (norm M c.sorts (subst σ r')) &&
-          run c n p α ((var x, t) :: (l', r') :: E.eraseIdx i)
       | none => false
     | some (.acu f i unk mults sels ps) =>
       match acuSolve M c.sorts α E f i unk mults sels with
