@@ -17,7 +17,14 @@ variable {M : Model}
 def Sol (M : Model) (vs : List Nat) (ρ : M.Valuation) (E : List Eqn) : Prop :=
   M.WS vs ρ ∧ ∀ e ∈ E, ∃ v, M.eval ρ e.1 = some v ∧ M.eval ρ e.2 = some v
 
-/-- An alien-free vector has no alien. -/
+/-- Position `j` holds one element (named by an atom of the state). -/
+def isAlien (alien : List Bool) (j : Nat) : Bool := nthD alien j false
+
+/-- Vector `k` is zero at every position holding one element. -/
+def alienFree (unk : List Term) (alien : List Bool) (basis : List (List Nat)) (k : Nat) : Bool :=
+  (List.range unk.length).all fun j => !isAlien alien j || entry basis k j == 0
+
+/-- An alien-free vector is zero at the positions holding one element. -/
 theorem alienFree_entry {unk : List Term} {alien : List Bool} {basis : List (List Nat)} {k j : Nat}
     (h : alienFree unk alien basis k = true) (hj : j < unk.length) (ha : isAlien alien j = true) :
     entry basis k j = 0 := by
@@ -26,10 +33,6 @@ theorem alienFree_entry {unk : List Term} {alien : List Bool} {basis : List (Lis
   rcases h j hj with h | h
   · simp [ha] at h
   · exact h
-
-theorem mem_aliensOf {unk : List Term} {alien : List Bool} {basis : List (List Nat)} {k j : Nat} :
-    j ∈ aliensOf unk alien basis k ↔ j < unk.length ∧ isAlien alien j = true ∧ entry basis k j ≠ 0 := by
-  simp [aliensOf]
 
 theorem sum_filter_range {β : Type*} [AddCommMonoid β] (P : Nat → Bool) (g : Nat → β) :
     ∀ K, (((List.range K).filter P).map g).sum = ∑ k ∈ Finset.range K, if P k then g k else 0
@@ -79,9 +82,17 @@ theorem acu_sound (hM : M.Lawful) {vs : List Nat} {ρ : M.Valuation} {α : List 
   case isTrue hc =>
   simp only [Option.some.injEq] at h
   subst h
-  set sh := dioOf us ms
-  simp only [Bool.and_eq_true, beq_iff_eq, List.all_eq_true, List.mem_range] at hc
+  set sh := dioOf E us ms
+  simp only [Bool.and_eq_true, beq_iff_eq] at hc
   obtain ⟨⟨⟨⟨⟨hok, hsl⟩, hsr⟩, hun⟩, hlen⟩, hfr⟩ := hc
+  -- every argument is a bag variable
+  replace hun : ∀ t ∈ us, ∃ x, t = var x ∧ vs[x]? = some A.bag := fun t ht => by
+    have := List.all_eq_true.1 hun t ht
+    cases t with
+    | var x => exact ⟨x, rfl, by simpa using this⟩
+    | app _ _ => simp at this
+    | acu _ _ => simp at this
+  simp only [List.all_eq_true] at hfr
   replace hfr : ∀ p ∈ sh.selections.zip sels, p.2.1.isPerm p.1 = true ∧
       p.2.2.length = p.2.1.length ∧ (freshOk vs A.bag α E p.2.2 = true) := fun p hp => by
     simpa [Bool.and_eq_true, beq_iff_eq, and_assoc] using hfr p hp
@@ -114,40 +125,56 @@ theorem acu_sound (hM : M.Lawful) {vs : List Nat} {ρ : M.Valuation} {α : List 
     have := row_identity hmemLR hcnt (fun t => (((cval A ρ t).getD 0).count e : Int))
     rw [msum_count e hL, msum_count e hR, sub_self] at this
     exact this
-  -- non-variable arguments are single atoms
-  have halien : ∀ j : Fin us.length, isAlien sh.nonVar j = true → ∃ (w : M.T A.bag) (a : A.Atom),
-      M.eval ρ (nthD us j (var 0)) = some ⟨A.bag, w⟩ ∧ A.toBag w = {a} ∧ xv j = {a} := by
+  -- an argument named by an atom of the state holds that atom's single element
+  have halien : ∀ j : Fin us.length, isAlien sh.nonVar j = true →
+      ∃ (u : Term) (w : M.T A.bag) (a : A.Atom),
+      atomOf E (nthD us j (var 0)) = some u ∧ M.eval ρ u = some ⟨A.bag, w⟩ ∧
+      (head? u).isSome = true ∧ A.toBag w = {a} ∧ xv j = {a} := by
     intro j hj
-    have hc := hxv j
-    simp only [cval] at hc
-    cases he : M.eval ρ (nthD us j (var 0)) with
-    | none => simp [he] at hc
-    | some v =>
-      simp only [he, Option.bind_some, contrib, Option.map_eq_some_iff] at hc
-      obtain ⟨w, hgw, hw⟩ := hc
-      have hv := M.get?_eq_some hgw
-      subst hv
-      have happ : (head? (nthD us j (var 0))).isSome = true := by
-        have hj' := hj
-        simp only [isAlien, sh, dioOf] at hj'
-        rw [nthD_of_lt _ (by simpa using j.2)] at hj'
-        rw [nthD_of_lt _ j.2]
-        simpa using hj'
-      cases hu : nthD us j (var 0) with
-      | app g ts =>
-        rw [hu] at he
-        obtain ⟨a, ha⟩ := eval_atom hM hA he
-        exact ⟨w, a, rfl, ha, by rw [← hw, ha]⟩
-      | var x => rw [hu] at happ; simp [head?] at happ
-      | acu g ts => rw [hu] at happ; simp [head?] at happ
+    have hjm : nthD us j (var 0) ∈ us := by rw [nthD_of_lt _ j.2]; exact List.getElem_mem j.2
+    obtain ⟨x, hx, hxs⟩ := hun _ hjm
+    have hat : (atomOf E (nthD us j (var 0))).isSome = true := by
+      have hj' := hj
+      simp only [isAlien, sh, dioOf] at hj'
+      rw [nthD_of_lt _ (by simpa using j.2)] at hj'
+      rw [nthD_of_lt _ j.2]
+      simpa using hj'
+    obtain ⟨u, hu⟩ := Option.isSome_iff_exists.1 hat
+    rw [hx] at hu
+    simp only [atomOf, namedAtom, Option.map_eq_some_iff] at hu
+    obtain ⟨e, hfind, rfl⟩ := hu
+    have hp := List.find?_some hfind
+    simp only [Bool.and_eq_true, beq_iff] at hp
+    obtain ⟨hhead, he2⟩ := hp
+    obtain ⟨v, hv1, hv2⟩ := hsol.2 e (List.mem_of_find?_eq_some hfind)
+    rw [he2] at hv2
+    simp only [eval] at hv2
+    have hvs := hsol.1 x v hv2
+    rw [hxs, Option.some.injEq] at hvs
+    obtain ⟨s0, w⟩ := v
+    simp only at hvs
+    subst hvs
+    cases hu : e.1 with
+    | app g ts =>
+      rw [hu] at hv1
+      obtain ⟨a, ha⟩ := eval_atom hM hA hv1
+      refine ⟨Term.app g ts, w, a, by rw [hx]; simp [atomOf, namedAtom, hfind, hu], hv1,
+        by simp [head?], ha, ?_⟩
+      have hc := hxv j
+      rw [hx] at hc
+      simp only [cval, eval, hv2, Option.bind_some, contrib, get?_mk, Option.map_some,
+        Option.some.injEq] at hc
+      rw [← hc, ha]
+    | var y => rw [hu] at hhead; simp [head?] at hhead
+    | acu g ts => rw [hu] at hhead; simp [head?] at hhead
   -- admissible
   have hadm : ∀ e, Adm sh us.length (counts xv e) := by
     intro e
     refine ⟨hrow e, fun j hj => ?_, fun j k hja hka hjk => ?_⟩
-    · obtain ⟨-, a, -, -, hx⟩ := halien j hj
+    · obtain ⟨-, -, a, -, -, -, -, hx⟩ := halien j hj
       simp only [counts, hx, Multiset.count_singleton]; split <;> omega
-    · obtain ⟨w1, a, hea, hta, hxa⟩ := halien j hja
-      obtain ⟨w2, b, heb, htb, hxb⟩ := halien k hka
+    · obtain ⟨u1, w1, a, hu1, hea, hh1, hta, hxa⟩ := halien j hja
+      obtain ⟨u2, w2, b, hu2, heb, hh2, htb, hxb⟩ := halien k hka
       simp only [counts, hxa, hxb]
       rw [Multiset.count_singleton, Multiset.count_singleton]
       by_cases h1 : e = a
@@ -157,11 +184,10 @@ theorem acu_sound (hM : M.Lawful) {vs : List Nat} {ρ : M.Valuation} {α : List 
           -- the same atom: the same value, so the same constructor
           have hw : w1 = w2 := by rw [← law2 w1, hta, ← htb, law2]
           subst hw
-          simp only [sh, dioOf, clashT] at hjk
+          simp only [sh, dioOf, hu1, hu2] at hjk
           revert hjk
-          cases hj' : nthD us j (var 0) <;> cases hk' : nthD us k (var 0) <;> simp [head?]
+          cases u1 <;> cases u2 <;> simp [head?, clashT] at hh1 hh2 ⊢
           next g1 ts1 g2 ts2 =>
-            rw [hj'] at hea; rw [hk'] at heb
             obtain ⟨xs, -, hx⟩ := M.eval_app_some hea
             obtain ⟨ys, -, hy⟩ := M.eval_app_some heb
             exact (app_inj hM hx hy).1
@@ -201,9 +227,23 @@ theorem acu_sound (hM : M.Lawful) {vs : List Nat} {ρ : M.Valuation} {α : List 
       (∀ k : Fin sh.basis.length, bf sh us.length k j ≠ 0 → U k = 0 ∨ U k = {a}) ∧
       ∑ k : Fin sh.basis.length, (if U k ≠ 0 then bf sh us.length k j else 0) = 1 := by
     intro j hj
-    obtain ⟨w, a, he, hta, hx⟩ := halien j hj
+    obtain ⟨-, w, a, -, -, -, hta, hx⟩ := halien j hj
     obtain ⟨h1, h2⟩ := singleton_eq_sum a (fun k => bf sh us.length k j) U (by rw [← hx, hU j])
-    exact ⟨w, a, he, hta, hx, h1, h2⟩
+    refine ⟨w, a, ?_, hta, hx, h1, h2⟩
+    have hjm : nthD us j (var 0) ∈ us := by rw [nthD_of_lt _ j.2]; exact List.getElem_mem j.2
+    obtain ⟨x, hx', -⟩ := hun _ hjm
+    have hc := hxv j
+    rw [hx'] at hc ⊢
+    simp only [cval, eval] at hc ⊢
+    cases hρx : ρ x with
+    | none => simp [hρx] at hc
+    | some v =>
+      simp only [hρx, Option.bind_some, contrib, Option.map_eq_some_iff] at hc
+      obtain ⟨w', hg, hw'⟩ := hc
+      have := M.get?_eq_some hg
+      subst this
+      rw [hx] at hw'
+      rw [← law2 w', hw', ← hta, law2]
   -- the selection: every alien-free vector, and the alien vectors used
   let al := (List.range sh.basis.length).filter (fun k => !alienFree us sh.nonVar sh.basis k)
   let T := al.filter (fun k => decide (U' k ≠ 0))
@@ -293,25 +333,6 @@ theorem acu_sound (hM : M.Lawful) {vs : List Nat} {ρ : M.Valuation} {α : List 
       · have := occurs_summand hm h; rw [(hfE z hz _ hlr).2] at this; exact absurd this (by simp)
   have hunkEval : ∀ j < us.length, M.eval ρ' (nthD us j (var 0)) = M.eval ρ (nthD us j (var 0)) :=
     fun j hj => eval_congr _ fun z hz => hρ'out z fun hzf => by rw [hunk j hj z hzf] at hz; simp at hz
-  -- an alien of a selected vector: its atom is the vector's share
-  have hall : ∀ k ∈ S', ∀ j ∈ aliensOf us sh.nonVar sh.basis k, ∃ (w : M.T A.bag) (a : A.Atom),
-      M.eval ρ (nthD us j (var 0)) = some ⟨A.bag, w⟩ ∧ A.toBag w = {a} ∧ U' k = {a} := by
-    intro k hk j hj
-    have hkK := ((hmemS k).1 hk).1
-    obtain ⟨hjN, hja, hjk⟩ := mem_aliensOf.1 hj
-    have hf : alienFree us sh.nonVar sh.basis k = false := by
-      cases h : alienFree us sh.nonVar sh.basis k
-      · rfl
-      · exact absurd (alienFree_entry h hjN hja) hjk
-    have hU0 : U' k ≠ 0 := by
-      rcases ((hmemS k).1 hk).2 with h | h
-      · rw [hf] at h; exact absurd h (by simp)
-      · exact h.2
-    obtain ⟨w, a, he, hta, -, hU1, -⟩ := hsing ⟨j, hjN⟩ hja
-    refine ⟨w, a, he, hta, ?_⟩
-    have := hU1 ⟨k, hkK⟩ (by simpa [bf] using hjk)
-    rw [← hU' ⟨k, hkK⟩] at this
-    exact this.resolve_left hU0
   -- the variable of a selected vector holds its share
   have hrep : ∀ k ∈ S', M.eval ρ' (zvar S' fresh k) = some ⟨A.bag, A.ofBag (U' k)⟩ := by
     intro k hk
@@ -328,14 +349,14 @@ theorem acu_sound (hM : M.Lawful) {vs : List Nat} {ρ : M.Valuation} {α : List 
     intro k hk
     simp only [cval, hrep k hk, Option.bind_some, contrib_bag hM hA]
   -- the bag variables: `θ x` evaluates to `x`'s value
-  have htheta : ∀ x t, theta f us sh.nonVar sh.basis S' fresh x = some t → M.eval ρ' t = ρ x := by
+  have htheta : ∀ x t, theta f us sh.basis S' fresh x = some t → M.eval ρ' t = ρ x := by
     intro x t ht
     simp only [theta, Option.map_eq_some_iff] at ht
     obtain ⟨j, hfind, rfl⟩ := ht
     have hp := List.find?_some hfind
     have hjN := List.mem_range.1 (List.mem_of_find?_eq_some hfind)
-    simp only [Bool.and_eq_true, Bool.not_eq_true', beq_iff] at hp
-    obtain ⟨hja, hjx⟩ := hp
+    simp only [beq_iff] at hp
+    have hjx := hp
     -- the sum of the selected vectors' shares
     have hsum : msum A ρ' (S'.flatMap fun k =>
         List.replicate (entry sh.basis k j) (zvar S' fresh k)) = some (xv ⟨j, hjN⟩) := by
@@ -350,9 +371,10 @@ theorem acu_sound (hM : M.Lawful) {vs : List Nat} {ρ : M.Valuation} {α : List 
       refine Finset.sum_congr rfl fun k _ => ?_
       rw [hU' k]
       cases hf : alienFree us sh.nonVar sh.basis k <;> by_cases hU0 : U k = 0 <;> simp [hf, hU0, bf, entry, bvec]
-    have hux := hun j hjN
-    simp only [isAlien] at hja
-    simp only [hja, hjx, Bool.false_or, beq_iff_eq] at hux
+    have hjm : nthD us j (var 0) ∈ us := by rw [nthD_of_lt _ hjN]; exact List.getElem_mem hjN
+    obtain ⟨x', hx', hux⟩ := hun _ hjm
+    rw [hjx] at hx'
+    cases hx'
     have hcx := hxv ⟨j, hjN⟩
     simp only [hjx, cval, eval] at hcx
     cases hρx : ρ x with
@@ -368,16 +390,16 @@ theorem acu_sound (hM : M.Lawful) {vs : List Nat} {ρ : M.Valuation} {α : List 
       simp [← hcx, law2]
   -- the state, read through `θ` and normalized, keeps its values
   have hkeep : ∀ t, (∀ z ∈ fresh, occursT z t = false) →
-      M.eval ρ' (norm M vs (subst (theta f us sh.nonVar sh.basis S' fresh) t)) = M.eval ρ t := by
+      M.eval ρ' (norm M vs (subst (theta f us sh.basis S' fresh) t)) = M.eval ρ t := by
     intro t ht
     rw [eval_norm hM hWS', eval_subst]
     refine eval_congr t fun x hx => ?_
     simp only [substV]
-    cases hθ : theta f us sh.nonVar sh.basis S' fresh x with
+    cases hθ : theta f us sh.basis S' fresh x with
     | some u => exact htheta x u hθ
     | none => exact hρ'out x fun hxf => by rw [ht x hxf] at hx; exact absurd hx (by simp)
   have hkeep' : ∀ (bv : List Nat) t, (∀ z ∈ fresh, occursT z t = false) →
-      M.eval ρ' (acuUpd M vs bv (theta f us sh.nonVar sh.basis S' fresh) t) = M.eval ρ t := by
+      M.eval ρ' (acuUpd M vs bv (theta f us sh.basis S' fresh) t) = M.eval ρ t := by
     intro bv t ht
     unfold acuUpd
     split
@@ -385,24 +407,136 @@ theorem acu_sound (hM : M.Lawful) {vs : List Nat} {ρ : M.Valuation} {α : List 
     · exact eval_congr t fun z hz => hρ'out z fun hzf => by rw [ht z hzf] at hz; exact absurd hz (by simp)
   simp only [List.getElem_map, hsj]
   refine ⟨⟨hWS', fun e he => ?_⟩, ?_⟩
-  · rcases List.mem_append.1 he with he | he
-    · simp only [pendingOf, List.map_flatMap, List.map_map, List.mem_flatMap, List.mem_map,
-        Function.comp] at he
-      obtain ⟨k, hk, j, hj, rfl⟩ := he
-      have hjN := (mem_aliensOf.1 hj).1
-      obtain ⟨w, a, hea, hta, hUa⟩ := hall k hk j hj
-      refine ⟨⟨A.bag, w⟩, ?_, ?_⟩
-      · simp only
-        rw [hkeep' _ _ fun z hz => hunk j hjN z hz]; exact hea
-      · simp only
-        rw [hrep k hk, hUa, ← hta, law2]
-    · obtain ⟨e0, he0, rfl⟩ := List.mem_map.1 he
-      have he0' := List.mem_of_mem_eraseIdx he0
-      obtain ⟨w, h1, h2⟩ := hsol.2 e0 he0'
-      exact ⟨w, by simp only; rw [hkeep' _ _ fun z hz => (hfE z hz e0 he0').1]; exact h1,
-        by simp only; rw [hkeep' _ _ fun z hz => (hfE z hz e0 he0').2]; exact h2⟩
+  · obtain ⟨e0, he0, rfl⟩ := List.mem_map.1 he
+    have he0' := List.mem_of_mem_eraseIdx he0
+    obtain ⟨w, h1, h2⟩ := hsol.2 e0 he0'
+    exact ⟨w, by simp only; rw [hkeep' _ _ fun z hz => (hfE z hz e0 he0').1]; exact h1,
+      by simp only; rw [hkeep' _ _ fun z hz => (hfE z hz e0 he0').2]; exact h2⟩
   · rw [List.map_map]
     exact List.map_congr_left fun t ht => hkeep' _ t fun z hz => hfα z hz t ht
+
+/-- PURIFY keeps every solution: the fresh variables take their atoms' values. -/
+theorem purify_sound (hM : M.Lawful) {vs : List Nat} {ρ : M.Valuation} {α : List Term}
+    {E : List Eqn} {f i : Nat} {A : AcuOp M.T} (hA : M.acu? f = some A) {l r : Term}
+    {atoms : List Term} {fresh : List Nat} (hE : nth E i = some (l, r))
+    (hsl : tsort M vs l = some A.bag) (hlen : atoms.length = fresh.length)
+    (hfr : freshOk vs A.bag α E fresh = true)
+    (hmem : ∀ u ∈ atoms, u ∈ summands f l ++ summands f r) (hsol : M.Sol vs ρ E) :
+    ∃ ρ', M.Sol vs ρ' (purifyEqs M vs f i atoms fresh l r E) ∧
+      α.map (M.eval ρ') = α.map (M.eval ρ) := by
+  classical
+  have hlr : (l, r) ∈ E := by
+    rw [nth_eq_getElem?] at hE; exact List.mem_of_getElem? hE
+  obtain ⟨v, hvl, hvr⟩ := hsol.2 _ hlr
+  have hvs := M.tsort_eval hsol.1 hvl
+  rw [hsl, Option.some.injEq] at hvs
+  obtain ⟨s0, y⟩ := v
+  simp only at hvs
+  subst hvs
+  have hL := msum_summands hM hA hvl
+  have hR := msum_summands hM hA hvr
+  obtain ⟨-, law2, -⟩ := acu_law hM hA
+  simp only [freshOk, List.all_eq_true, Bool.and_eq_true, beq_iff_eq, Bool.not_eq_true',
+    List.any_eq_false] at hfr
+  have hfnodup : fresh.Nodup := List.nodup_iff_count_le_one.2 fun z => by
+    by_cases hz : z ∈ fresh
+    · exact (hfr z hz).1.1.2.le
+    · rw [List.count_eq_zero_of_not_mem hz]; omega
+  have hfvs : ∀ z ∈ fresh, vs[z]? = some A.bag := fun z hz => (hfr z hz).1.1.1
+  have hfα : ∀ z ∈ fresh, ∀ t ∈ α, occursT z t = false := fun z hz t ht => by
+    simpa using (hfr z hz).1.2 t ht
+  have hfE : ∀ z ∈ fresh, ∀ e ∈ E, occursT z e.1 = false ∧ occursT z e.2 = false :=
+    fun z hz e he => by simpa [Bool.or_eq_true, not_or] using (hfr z hz).2 e he
+  let ρ' : M.Valuation := fun z =>
+    if z ∈ fresh then M.eval ρ (nthD atoms (fresh.idxOf z) (var 0)) else ρ z
+  have hρ'out : ∀ z, z ∉ fresh → ρ' z = ρ z := fun z hz => by simp [ρ', hz]
+  -- terms without fresh variables keep their values
+  have hkeep : ∀ t, (∀ z ∈ fresh, occursT z t = false) → M.eval ρ' t = M.eval ρ t :=
+    fun t ht => (eval_congr t fun z hz => (hρ'out z fun hzf => by
+      rw [ht z hzf] at hz; exact absurd hz (by simp)).symm).symm
+  have hsumm : ∀ t ∈ summands f l ++ summands f r, M.eval ρ' t = M.eval ρ t := by
+    intro t ht
+    refine hkeep t fun z hz => ?_
+    cases h : occursT z t
+    · rfl
+    · rcases List.mem_append.1 ht with hm | hm
+      · have := occurs_summand hm h; rw [(hfE z hz _ hlr).1] at this; exact absurd this (by simp)
+      · have := occurs_summand hm h; rw [(hfE z hz _ hlr).2] at this; exact absurd this (by simp)
+  -- a naming pair: the variable holds its atom's value
+  have hzip : ∀ p ∈ atoms.zip fresh, ρ' p.2 = M.eval ρ p.1 := by
+    intro p hp
+    obtain ⟨k, hk, rfl⟩ := List.mem_iff_getElem.1 hp
+    have hka : k < atoms.length := by simp at hk; omega
+    have hkf : k < fresh.length := hlen ▸ hka
+    simp only [List.getElem_zip]
+    have hm : fresh[k] ∈ fresh := List.getElem_mem hkf
+    simp only [ρ', hm, ite_true, List.idxOf_getElem hfnodup _ hkf, nthD_of_lt _ hka]
+  -- an atom's value is a bag
+  have hatom : ∀ u ∈ atoms, ∃ w : M.T A.bag, M.eval ρ u = some ⟨A.bag, w⟩ := by
+    intro u hu
+    obtain ⟨a, ha⟩ : ∃ a, cval A ρ u = some a := by
+      rcases List.mem_append.1 (hmem u hu) with h | h
+      · exact msum_mem hL _ h
+      · exact msum_mem hR _ h
+    simp only [cval] at ha
+    cases he : M.eval ρ u with
+    | none => simp [he] at ha
+    | some v =>
+      simp only [he, Option.bind_some, contrib, Option.map_eq_some_iff] at ha
+      obtain ⟨w, hg, -⟩ := ha
+      exact ⟨w, by rw [M.get?_eq_some hg]⟩
+  have hWS' : M.WS vs ρ' := by
+    intro z w hz
+    by_cases hzf : z ∈ fresh
+    · have hi : fresh.idxOf z < atoms.length := hlen ▸ List.idxOf_lt_length_of_mem hzf
+      simp only [ρ', hzf, ite_true, nthD_of_lt _ hi] at hz
+      obtain ⟨w0, hw0⟩ := hatom _ (List.getElem_mem hi)
+      rw [hw0, Option.some.injEq] at hz
+      subst hz
+      exact hfvs z hzf
+    · rw [hρ'out z hzf] at hz; exact hsol.1 z w hz
+  -- the purified summands keep their values
+  have hpT : ∀ t ∈ summands f l ++ summands f r,
+      cval A ρ' (purifyT atoms fresh t) = cval A ρ t := by
+    intro t ht
+    unfold purifyT
+    split
+    · next p hp =>
+      have hpt := List.find?_some hp
+      rw [beq_iff] at hpt
+      simp only [cval, eval, hzip p (List.mem_of_find?_eq_some hp), hpt]
+    · simp only [cval, hsumm t ht]
+  have hmsum : ∀ ts : List Term, (∀ t ∈ ts, t ∈ summands f l ++ summands f r) →
+      msum A ρ' (ts.map (purifyT atoms fresh)) = msum A ρ ts := by
+    intro ts
+    induction ts with
+    | nil => intro; rfl
+    | cons t ts ih =>
+      intro h
+      simp only [List.map_cons, msum, hpT t (h t (by simp)), ih fun u hu => h u (by simp [hu])]
+  have hside : ∀ t, (t = l ∨ t = r) →
+      M.eval ρ' (norm M vs (acu f ((summands f t).map (purifyT atoms fresh)))) =
+        some ⟨A.bag, y⟩ := by
+    intro t ht
+    rw [eval_norm hM hWS', eval_acu hM hA, hmsum _ fun u hu => by
+      rcases ht with rfl | rfl <;> simp [hu]]
+    rcases ht with rfl | rfl
+    · rw [hL]; simp [law2]
+    · rw [hR]; simp [law2]
+  refine ⟨ρ', ⟨hWS', fun e he => ?_⟩, ?_⟩
+  · simp only [purifyEqs, List.mem_append, List.mem_map] at he
+    rcases he with he | ⟨p, hp, rfl⟩
+    · rcases List.mem_or_eq_of_mem_set he with he | rfl
+      · obtain ⟨w, h1, h2⟩ := hsol.2 e he
+        exact ⟨w, by rw [hkeep _ fun z hz => (hfE z hz e he).1]; exact h1,
+          by rw [hkeep _ fun z hz => (hfE z hz e he).2]; exact h2⟩
+      · exact ⟨⟨A.bag, y⟩, hside l (Or.inl rfl), hside r (Or.inr rfl)⟩
+    · have hu := (List.of_mem_zip hp).1
+      obtain ⟨w, hw⟩ := hatom _ hu
+      refine ⟨⟨A.bag, w⟩, ?_, ?_⟩
+      · rw [hsumm _ (hmem _ hu)]; exact hw
+      · simp only [eval]; rw [hzip p hp]; exact hw
+  · exact List.map_congr_left fun t ht => hkeep t fun z hz => hfα z hz t ht
 
 end Model
 

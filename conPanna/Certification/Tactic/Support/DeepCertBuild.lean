@@ -155,6 +155,14 @@ def steps (t : Tbl) (udf : Udf) (ids ans : Array String) (vars : Std.HashMap Str
           | throwError "reflect: no witness for #{j + 1}"
         ws := ws.push (← term p.items[1]!)
       return mkApp2 (C `cover) (nat ai) (← list termTy ws.toList)
+    | "purify" =>
+      let some (f, _) := t.acuName[(kw a ":op").get!.atom!]?
+        | throwError "reflect: unknown ACU operator"
+      -- the atoms in normal form, as the checker compares them with the equation's summands
+      let atoms ← (kw a ":atoms").get!.items.toList.mapM fun x => do
+        return mkAppN (mkConst ``Reflect.norm) #[t.model, sortsE, ← term x]
+      let zs ← (kw a ":fresh").get!.items.toList.mapM fun z => do return (← vidx z.atom!).1
+      return mkAppN (C `purify) #[nat f, nat eq, ← list termTy atoms, ← natList zs, nat ps[0]!]
     | "acu-solve" =>
       let some (f, _) := t.acuName[(kw a ":op").get!.atom!]? | throwError "reflect: unknown ACU operator"
       let i := (kw a ":eqs").get!.items[0]!.nat!

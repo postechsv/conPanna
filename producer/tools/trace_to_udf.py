@@ -276,16 +276,28 @@ class Deriv:
         self.sig, self.steps, self.leaves = sig, [], []
         self.used = {v.name for v in variables}
         self.originals = set(variables)
-        self.nr_fresh = 0
+        self.nr_fresh = {}
         self.own_steps = 0
 
-    def fresh(self, op):
+    def fresh(self, op, prefix="Z"):
         while True:
-            self.nr_fresh += 1
-            name = f"Z{self.nr_fresh}"
+            self.nr_fresh[prefix] = self.nr_fresh.get(prefix, 0) + 1
+            name = f"{prefix}{self.nr_fresh[prefix]}"
             if name not in self.used:
                 self.used.add(name)
                 return V(name, self.sig.acu[op][0])
+
+    def purify(self, op, i, E, atoms):
+        """PURIFY on equation i: each atom becomes a fresh variable, and the naming equation
+        atom = variable goes to the end of the state (DeepCalculus.lean: purifyEqs)."""
+        sig = self.sig
+        Vs = {u: self.fresh(op, "V") for u in atoms}
+        side = lambda t: sig.norm(A(op, tuple(Vs.get(x, x) for x in sig.elems(t, op))))
+        l, r = E[i]
+        E2 = E[:i] + [(side(l), side(r))] + E[i + 1:] + [(u, Vs[u]) for u in atoms]
+        st = self.step("purify", f":op {op} :eq {i} :atoms ({' '.join(map(sexp, atoms))})"
+                                 f" :fresh ({' '.join(Vs[u].name for u in atoms)})")
+        return st, Vs, E2
 
     def step(self, rule, args=""):
         sid = f"s{len(self.steps)}"
@@ -442,18 +454,21 @@ class Deriv:
         adm = [v for v in vectors(n, 2 * M) if any(v) and admissible(v)]
         basis = [v for v in adm if not any(w != v and all(a <= b for a, b in zip(w, v)) for w in adm)]
         sels = legal(basis, bounds)
+        # the atoms first become variables (PURIFY), named by equations of the state
+        atoms = [u for j, u in enumerate(unk) if bounds[j] == 1]
+        pst = None
+        if atoms:
+            pst, Vs, E = self.purify(op, i, E, atoms)
+            unk = [Vs.get(u, u) for u in unk]
         st = self.step("acu-solve")
+        if pst:
+            pst[3] = [st[0]]
         sel_text, premises = [], []
-        alien = [j for j in range(n) if bounds[j] == 1]
         for S in sels:
-            Z, th, pending = {}, {}, []
-            for k in S:
-                Z[k] = self.fresh(op)
-                pending += [(unk[j], Z[k]) for j in alien if basis[k][j]]
-            for j, u in enumerate(unk):
-                if bounds[j] == INF:
-                    th[u] = A(op, tuple(Z[k] for k in S for _ in range(basis[k][j])))
-            E2, alpha2, ren2 = self.apply(th, pending + E[:i] + E[i + 1:], alpha, ren)
+            Z = {k: self.fresh(op) for k in S}
+            th = {u: A(op, tuple(Z[k] for k in S for _ in range(basis[k][j])))
+                  for j, u in enumerate(unk)}
+            E2, alpha2, ren2 = self.apply(th, E[:i] + E[i + 1:], alpha, ren)
             premises.append(self.derive(E2, alpha2, None, 0, ren2))
             fresh = [Z[k].name for k in S]
             sel_text.append(f"(sel ({' '.join(map(str, S))}) :fresh ({' '.join(fresh)}))")
@@ -464,7 +479,7 @@ class Deriv:
                  f"\n   :basis ({' '.join('(' + ' '.join(map(str, v)) + ')' for v in basis)})"
                  f"\n   :selections ({' '.join(sel_text)})")
         st[3] = premises
-        return st[0]
+        return pst[0] if pst else st[0]
 
     def leaf_id(self, branch, pos):
         """The number of the unifier Maude finds at the end of this branch (filtered mode):
@@ -570,6 +585,11 @@ class Deriv:
                   for j in range(len(U))]
         if bounds != [sy.bounds[j] for j in keep]:
             raise ValueError(f"Maude's {sy.op} system bounds a bag variable")
+        atomsU = [u for u, b in zip(U, bounds) if b == 1]
+        if len(set(atomsU)) != len(atomsU):
+            # Maude's lazy bindings: one atom labels several unknowns; PURIFY names an atom
+            # once (where it cancels, the calculus drops it), so our own step solves it
+            raise ValueError("an atom labels several of Maude's unknowns")
         bagvars = {u for u, b in zip(U, bounds) if b == INF}
         if any(occurs(x, u) for u, b in zip(U, bounds) if b == 1 for x in bagvars):
             raise ValueError("an alien contains a bag variable of its system (outside UDF 1)")
@@ -623,20 +643,23 @@ class Deriv:
             basisB = [[basis[q][j] for j in cs] for q in ps]
             rowsB = [[rows_ours[r][j] for j in cs] for r in rs]
             here = [pos[eqs[r]] for r in rs]
+            # the atoms first become variables (PURIFY), named by equations of the state
+            atoms = [u for u, b in zip(UB, boundsB) if b == 1]
+            pst = None
+            if atoms:
+                pst, Vs, E = self.purify(sy.op, here[0], E, atoms)
+            VB = [Vs.get(u, u) for u in UB] if atoms else UB
             st = self.step("acu-solve")
+            if pst:
+                pst[3] = [st[0]]
             sel_text, premises = [], []
             for sB in legal(basisB, boundsB):
-                alien = [j for j, b in enumerate(boundsB) if b == 1]
-                Z, th, pending = {}, {}, []
-                for p in sB:
-                    Z[p] = self.fresh(sy.op)
-                    pending += [(UB[j], Z[p]) for j in alien if basisB[p][j]]
-                for j, u in enumerate(UB):
-                    if boundsB[j] == INF:
-                        th[u] = A(sy.op, tuple(Z[p] for p in sB for _ in range(basisB[p][j])))
+                Z = {p: self.fresh(sy.op) for p in sB}
+                th = {u: A(sy.op, tuple(Z[p] for p in sB for _ in range(basisB[p][j])))
+                      for j, u in enumerate(VB)}
                 rest = [i for i in range(len(E)) if i not in here]
-                E2, alpha2, ren2 = self.apply(th, pending + [E[i] for i in rest], alpha, ren)
-                pos2 = {q: len(pending) + rest.index(i) for q, i in pos.items() if i in rest}
+                E2, alpha2, ren2 = self.apply(th, [E[i] for i in rest], alpha, ren)
+                pos2 = {q: rest.index(i) for q, i in pos.items() if i in rest}
                 th2 = {x: self.sig.norm(subst(t, th)) for x, t in th_acc.items()}
                 th2.update(th)
                 chosen2 = chosen + [mine[ps[p]] for p in sB]
@@ -653,13 +676,13 @@ class Deriv:
                     premises.append(self.derive(E2, alpha2, b, 0, ren3))
                 fresh = [Z[p].name for p in sB]
                 sel_text.append(f"(sel ({' '.join(map(str, sB))}) :fresh ({' '.join(fresh)}))")
-            st[2] = (f":op {sy.op} :eqs ({' '.join(map(str, here))})\n   :unknowns ({' '.join(map(sexp, UB))})"
+            st[2] = (f":op {sy.op} :eqs ({' '.join(map(str, here))})\n   :unknowns ({' '.join(map(sexp, VB))})"
                      f"\n   :bounds ({' '.join(map(bd, boundsB))})"
                      f"\n   :rows ({' '.join('(' + ' '.join(map(str, r)) + ')' for r in rowsB)})"
                      f"\n   :basis ({' '.join('(' + ' '.join(map(str, v)) + ')' for v in basisB)})"
                      f"\n   :selections ({' '.join(sel_text)})")
             st[3] = premises
-            return st[0]
+            return pst[0] if pst else st[0]
 
         return emit(0, E, {i: i for i in eqs}, alpha, ren, {}, [], {})
 

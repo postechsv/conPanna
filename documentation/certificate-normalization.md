@@ -143,3 +143,16 @@ FSCD 2022. So the binding of `X` reaches the `X` inside `cell(X)`, and the ABSTR
 gone (checker, proof, tactic, producer). The producer eliminates `Z_k := alien` next, which
 gives back Maude's state wherever the aliens hold no variable of their own system.
 
+
+## Purify split from ACU-Solve (2026-12-04)
+
+A separate, theory-independent PURIFY rule replaces chosen atoms of an equation by fresh bag
+variables `V` and appends the naming equations `atom = V` to the state. ACU-Solve then
+accepts only variables as unknowns: a variable has bound 1 iff the state names it by an
+atom, and two such variables clash iff their atoms do. Its premise is `⟨αθ_S, Eθ_S⟩`, so
+the naming equations become `atom θ = Z_k` by θ alone; ACU-Solve has no pending equations.
+The producer emits one purify step before each ACU step with atom unknowns, and falls back
+to its own ACU step when one atom labels several of Maude's unknowns.
+
+Results: udf tests 9/9; fuzzer 1200 of 1200 (seeds 11, 3, 29); Lean samples Loops,
+Wide60_0, Wide60_3.

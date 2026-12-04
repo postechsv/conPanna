@@ -78,6 +78,7 @@ Notation: E = e₀, …, eₙ₋₁; `E∖i` removes eᵢ; `σE` applies a subst
 | `occurs` | `:eq i` | eᵢ is `V = t`, V occurs in t, t not V | none (closed) | the occurrence is under a free constructor |
 | `elim` | `:eq i :var V` | eᵢ is `V = t` or `t = V`, V not in t | ⟨[V↦t]∘α ; [V↦t](E∖i)⟩ | V does not occur in t; t has V's sort |
 | `ground` | `:eq i` | eᵢ is `s = t`, both ground | none (closed) | s and t differ modulo ACU |
+| `purify` | `:op f :eq i :atoms (u₁ … uₖ) :fresh (V₁ … Vₖ)` | each uⱼ a summand of eᵢ under f | ⟨α ; E with each uⱼ in eᵢ replaced by Vⱼ, then u₁ = V₁, …, uₖ = Vₖ⟩ | both sides of eᵢ have f's sort; the Vⱼ fresh, of f's sort |
 | `acu-solve` | see §5 | equations eᵢ (i in `:eqs`) with top operator f | one per selection | §5 |
 | `leaf` | | E is empty | none | — (α is a claimed unifier) |
 | `cover` | `:answer name :witness ((var term) ...)` | E is empty | none | α = β∘σ modulo ACU, for the named answer σ and witness β |
@@ -104,41 +105,35 @@ Version 1 covers ACU operators with an identity: then every alien-free vector ca
 (its fresh variable may be the identity), which is what makes the maximal selections
 complete. AC operators without identity are out of its scope.
 
-Unknowns with bound `inf` are the variables of sort f ("bag variables"); unknowns with
-bound 1 are aliens: non-variable terms, and variables of a strict subsort of f (single
-elements). A bag variable is one unknown. An alien term may label several unknowns: each
-then stands for some of the term's occurrences (a producer with lazy bindings, like
-Maude, keeps w(N) and w(M) apart after binding N to M). An alien may also be cancelled
-when it occurs on both sides. The rows say which unknown takes which occurrences (§5,
-obligation 1).
+The unknowns are variables of sort f. An atom of the equation is first named by a fresh
+variable (`purify`), which leaves the *naming equation* `atom = V` in the state. An unknown
+has bound 1 if the state names it by an atom (one element), and `inf` otherwise. Two
+bound-1 unknowns *clash* when their atoms have different top symbols: no element equals
+both. An unknown may be cancelled when it occurs on both sides.
 
-Two aliens *clash* when both are non-variable terms with different top symbols: no
-element equals both.
+`:cover` is reserved for AC operators (no identity), where every variable must receive an
+element. Version 1 accepts only its default.
 
-`:cover` is reserved for AC operators (no identity), where every bag variable must
-receive an element. Version 1 accepts only its default.
-
-**Selections.** A selection S is a set of basis positions. It is *legal* if every alien
-lies in exactly one selected vector (Σ_{k∈S} v_k[j] = 1 for each alien j), and it
-*includes every alien-free vector*. The legal selections are exactly the maximal ones;
-`:selections` must list all of them, in any order, each with a fresh variable for each of
-its vectors (in the order the selection lists them). The basis may be empty; then the
-only legal selection, if no alien needs covering, is the empty one, which maps every bag
-variable to the identity.
+**Selections.** A selection S is a set of basis positions. It is *legal* if every bound-1
+unknown lies in exactly one selected vector (Σ_{k∈S} v_k[j] = 1 for each such j), and it
+*includes every vector that is 0 at all bound-1 unknowns*. `:selections` must list all
+legal selections, in any order, each with a fresh variable for each of its vectors (in the
+order the selection lists them). The basis may be empty; then the only legal selection, if
+no unknown has bound 1, is the empty one, which maps every unknown to the identity.
 
 **Premise of a selection S.** Each selected vector v_k gets its fresh variable Z_k, which
-stands for the elements spread as v_k. The substitution θ_S maps each bag variable u_j to
+stands for the elements spread as v_k. The substitution θ_S maps each unknown u_j to
 
     θ_S(u_j) = ⋃_{k∈S} v_k[j] · Z_k
 
 and the premise is
 
-    ⟨θ_S∘α ; θ_S(u_j = Z_k for each alien u_j and the k ∈ S with v_k[j] = 1),  θ_S(E∖eqs)⟩
+    ⟨θ_S∘α ; θ_S(E∖eqs)⟩
 
-A vector with aliens stands for exactly one element, the alien: the pending equation says
-so, and aliens of the same vector get the same Z_k, so they become equal. θ_S also reaches
-the bag variables inside the aliens (`X + cell(X)`). The pending equations are solved by
-the free rules (ELIM `Z_k := alien`, DECOMP, CLASH).
+A naming equation `atom = V` is in E∖eqs, so it becomes `θ_S(atom) = Z_k`, with k the one
+vector of S that is 1 at V: the group Z_k is the atom's single element. Atoms of the same
+vector become equal, and θ_S also reaches the variables inside the atoms (`X + cell(X)`).
+These equations are solved by the free rules (ELIM `Z_k := atom`, DECOMP, CLASH).
 
 **Checker obligations.**
 
@@ -156,13 +151,12 @@ Obligations 1, 2 and 4 are finite computations; 3 is the only quantified one.
 
 **Why it is sound** (every solution of the conclusion reaches a premise). For a solution
 ρ and each element x, the vector of copies of x in each unknown under ρ solves the rows
-(by obligation 1, the rows add up the occurrences correctly however they are shared
-among unknowns) and respects the bounds (an alien is one element). Its aliens all equal
-x, so no two of them clash. By 3, it is above a basis vector; subtracting it leaves a
-smaller clash-free solution, so it decomposes into a sum of basis vectors, whose alien
-parts partition the aliens equal to x. Collecting over all x gives a legal selection S,
-with Z_k the multiset of the x whose decomposition uses v_k (with multiplicity), and the
-aliens of each selected alien vector equal to one x. (The detailed argument, with the
+(by obligation 1) and respects the bounds (a bound-1 unknown equals its atom under ρ, one
+element). Its bound-1 unknowns all equal x, so no two of them clash. By 3, it is above a
+basis vector; subtracting it leaves a smaller clash-free solution, so it decomposes into a
+sum of basis vectors. Collecting over all x gives a legal selection S, with Z_k the
+multiset of the x whose decomposition uses v_k (with multiplicity). `purify` keeps every
+solution: each fresh V takes its atom's value. (The detailed argument, with the
 Lean rule, is in documentation/acu-solve-design.md.)
 
 ## 6. Example

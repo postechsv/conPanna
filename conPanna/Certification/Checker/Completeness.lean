@@ -191,6 +191,19 @@ theorem run_sound (hM : M.Lawful) (c : Cert) (as : List (LAns M c.sh))
         simp only [Nat.zero_add] at this
         rw [this]; rfl), himg y hy] at e2
       exact Option.some.inj (Option.some.inj e2)
+  | purify f i atoms fresh p =>
+    cases hE : nth E i with
+    | none => simp [hE] at h
+    | some lr =>
+    obtain ⟨l, r⟩ := lr
+    cases hA : M.acu? f with
+    | none => simp [hE, hA] at h
+    | some A =>
+    simp only [hE, hA, Bool.and_eq_true, beq_iff_eq, List.all_eq_true] at h
+    obtain ⟨⟨⟨⟨⟨hsl, -⟩, hlen⟩, hfr⟩, hmem⟩, hrun⟩ := h
+    obtain ⟨ρ', hsol', hα'⟩ := purify_sound hM hA hE hsl hlen hfr
+      (fun u hu => memT_iff.1 (hmem u hu)) hsol
+    exact ih p α _ hrun ρ' γ hsol' (hα'.trans hα)
   | acu f i unk mults sels ps =>
     cases hp : acuSolve M c.sorts α E f i unk mults sels with
     | none => simp [hp] at h

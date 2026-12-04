@@ -37,6 +37,13 @@ elab "certify_comp" : tactic => withMainContext do
   for i in [0:sorts.size] do vars := vars.insert s!"X{i + 1}" (i, sorts[i]!)
   for id in ids do
     let some stp := udf.steps[id]? | throwError "certify_comp: no step {id}"
+    if stp.rule == "purify" then
+      let some (f, _) := t.acuName[(kw stp.args ":op").get!.atom!]?
+        | throwError "certify_comp: unknown ACU operator"
+      for z in (kw stp.args ":fresh").get!.items do
+        if !vars.contains z.atom! then
+          vars := vars.insert z.atom! (sorts.size, t.acus[f]!.1)
+          sorts := sorts.push t.acus[f]!.1
     if stp.rule == "acu-solve" then
       let some (f, _) := t.acuName[(kw stp.args ":op").get!.atom!]?
         | throwError "certify_comp: unknown ACU operator"

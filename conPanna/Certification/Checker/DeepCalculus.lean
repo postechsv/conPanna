@@ -10,8 +10,9 @@ The certification rules, in this file:
 
 | What | Where |
 |---|---|
-| The rules as certificate data (`delete`, `decomp`, `elim`, `clash`, `cover`, `acu`) | `inductive Rule` |
+| The rules as certificate data (`delete`, `decomp`, `elim`, `clash`, `cover`, `purify`, `acu`) | `inductive Rule` |
 | What each rule checks and which premise states it produces | `run`, one case per rule |
+| PURIFY's premise (atoms named by fresh variables) | `purifyEqs` |
 | ACU-Solve's premises (argument check, basis, selections, new states) | `acuSolve` |
 | ACU-Solve's arithmetic: `Dio(s,t)`, its basis (min Adm) and selections | `Dio`, `Dio.basis`, `Dio.selections` |
 | The whole derivation, from the problem's initial state | `check` |
@@ -81,7 +82,12 @@ inductive Rule where
   | clash (i : Nat)
   /-- `E = []`: the answer `a`, with the binder's variables `w`. -/
   | cover (a : Nat) (w : List Term)
-  /-- ACU-Solve on equation `i` at union `f`: the arguments and their multiplicities; per
+  /-- PURIFY on equation `i` at union `f`: each atom `atoms[k]`, a summand of the equation,
+  is replaced by the fresh variable `fresh[k]`, and the naming equation `atoms[k] ≟ fresh[k]`
+  is added at the end of the state. -/
+  | purify (f i : Nat) (atoms : List Term) (fresh : List Nat) (p : Nat)
+  /-- ACU-Solve on equation `i` at union `f`: the arguments (bag variables) and their
+  multiplicities; per
   selection, in the order of `Dio.selections`, its elements in the certificate's order and
   its new variables; and the step proving each premise. -/
   | acu (f i : Nat) (unk : List Term) (mults : List Int) (sels : List (List Nat × List Nat))
@@ -258,35 +264,19 @@ end Dio
 
 section Acu
 
-variable (vs : List Nat) (f : Nat) (unk : List Term) (alien : List Bool) (row : List Int)
-  (basis : List (List Nat))
-
-def isAlien (j : Nat) : Bool := nthD alien j false
+variable (f : Nat) (unk : List Term) (basis : List (List Nat))
 
 def bvec (k : Nat) : List Nat := nthD basis k []
 
 def entry (k j : Nat) : Nat := nthD (bvec basis k) j 0
 
-def alienFree (k : Nat) : Bool :=
-  (List.range unk.length).all fun j => !isAlien alien j || entry basis k j == 0
-
-/-- The aliens of vector `k`. -/
-def aliensOf (k : Nat) : List Nat :=
-  (List.range unk.length).filter fun j => isAlien alien j && entry basis k j != 0
-
 /-- The variable of selected vector `k`: the fresh variable at its position in `S`. -/
 def zvar (S fresh : List Nat) (k : Nat) : Term := var (nthD fresh (S.idxOf k) 0)
 
-/-- `θ_S`: each bag variable becomes the sum of its share of the selected vectors' variables. -/
+/-- `θ_S`: each unknown becomes the sum of its share of the selected vectors' variables. -/
 def theta (S fresh : List Nat) (x : Nat) : Option Term :=
-  ((List.range unk.length).find? fun j => !isAlien alien j && beq (nthD unk j (var 0)) (var x)).map
+  ((List.range unk.length).find? fun j => beq (nthD unk j (var 0)) (var x)).map
     fun j => acu f (S.flatMap fun k => List.replicate (entry basis k j) (zvar S fresh k))
-
-/-- The pending equations of a selection: each alien equals the variable of the selected
-vector marking it. -/
-def pendingOf (S fresh : List Nat) : List Eqn :=
-  S.flatMap fun k => (aliensOf unk alien basis k).map fun j =>
-    (nthD unk j (var 0), zvar S fresh k)
 
 end Acu
 
@@ -335,44 +325,67 @@ def clashT (t u : Term) : Bool :=
   | some g, some h => g != h
   | _, _ => false
 
-/-- `Dio(s,t)` for the arguments `us`, with multiplicities `ms`: an argument headed by a
-constructor is non-variable (an atom of the bag). -/
-def dioOf (us : List Term) (ms : List Int) : Dio :=
+/-- The atom a naming equation `u ≟ x` of the state gives the variable `x`: the left side of
+the first equation whose right side is `x` and whose left side is a constructor term. -/
+def namedAtom (E : List Eqn) (x : Nat) : Option Term :=
+  (E.find? fun e => (head? e.1).isSome && beq e.2 (var x)).map (·.1)
+
+/-- The atom an argument names, if it is a variable named by an equation of the state. -/
+def atomOf (E : List Eqn) : Term → Option Term
+  | var x => namedAtom E x
+  | _ => none
+
+/-- `Dio(s,t)` for the arguments `us`, with multiplicities `ms`: an argument named by an atom
+of the state holds one element, and two of them clash if their atoms have different top
+constructors. -/
+def dioOf (E : List Eqn) (us : List Term) (ms : List Int) : Dio :=
   { mults := ms
-    nonVar := us.map fun t => (head? t).isSome
-    clash := fun i j => clashT (nthD us i (var 0)) (nthD us j (var 0)) }
+    nonVar := us.map fun t => (atomOf E t).isSome
+    clash := fun i j => match atomOf E (nthD us i (var 0)), atomOf E (nthD us j (var 0)) with
+      | some u, some w => clashT u w
+      | _, _ => false }
 
 /-- ACU-Solve on equation `i` of the state, at the union `f`: the premise states, one per
-selection, in the order of `Dio.selections`. The certificate lists the arguments (`unk`)
-with their multiplicities (`mults`), which fixes their order, and each selection (`sels`):
-its elements in its own order (a permutation of the computed one; the order of the pending
-equations follows it), and its new variables, one per element. `none` if the listing is wrong, or the equation does not have the form of the rule: both
-sides of the bag sort, and every argument an atom (a constructor term) or a bag variable. -/
+selection, in the order of `Dio.selections`. The certificate lists the arguments (`unk`), all
+bag variables, with their multiplicities (`mults`), which fixes their order, and each
+selection (`sels`): its elements in its own order (a permutation of the computed one), and
+its new variables, one per element. `none` if the listing is wrong, or the equation does not
+have the form of the rule: both sides of the bag sort, and every argument a bag variable. -/
 def acuSolve (vs : List Nat) (α : List Term) (E : List Eqn) (f i : Nat) (unk : List Term)
     (mults : List Int) (sels : List (List Nat × List Nat)) : Option (List (List Term × List Eqn)) :=
   match nth E i, M.acu? f with
   | some (l, r), some A =>
-    let sh := dioOf unk mults
+    let sh := dioOf E unk mults
     let B := sh.basis
     let isBagVar : Term → Bool
       | var x => vs[x]? == some A.bag
       | _ => false
-    let bagVars := (List.range unk.length).filterMap fun j =>
-      if nthD sh.nonVar j false then none else match nthD unk j (var 0) with
-        | var x => some x
-        | _ => none
+    let bagVars := unk.filterMap fun t => match t with
+      | var x => some x
+      | _ => none
     if argumentsOk f l r unk mults && tsort M vs l == some A.bag && tsort M vs r == some A.bag &&
-        (List.range unk.length).all (fun j => nthD sh.nonVar j false || isBagVar (nthD unk j (var 0))) &&
+        unk.all isBagVar &&
         sh.selections.length == sels.length &&
         (sh.selections.zip sels).all (fun (C, S, z) => S.isPerm C &&
           z.length == S.length && freshOk vs A.bag α E z) then
       some <| sels.map fun (S, z) =>
-        let θ := theta f unk sh.nonVar B S z
-        let upd := acuUpd M vs bagVars θ
-        (α.map upd, (pendingOf unk sh.nonVar B S z).map (fun e => (upd e.1, e.2)) ++
-          (E.eraseIdx i).map fun e => (upd e.1, upd e.2))
+        let upd := acuUpd M vs bagVars (theta f unk B S z)
+        (α.map upd, (E.eraseIdx i).map fun e => (upd e.1, upd e.2))
     else none
   | _, _ => none
+
+/-- PURIFY on a summand: the fresh variable naming it, if it is one of the atoms. -/
+def purifyT (atoms : List Term) (fresh : List Nat) (t : Term) : Term :=
+  match (atoms.zip fresh).find? fun p => beq t p.1 with
+  | some p => var p.2
+  | none => t
+
+/-- PURIFY's premise: equation `i` with its atoms replaced by their variables (normalized),
+and the naming equations at the end. -/
+def purifyEqs (vs : List Nat) (f i : Nat) (atoms : List Term) (fresh : List Nat) (l r : Term)
+    (E : List Eqn) : List Eqn :=
+  let side (t : Term) := norm M vs (acu f ((summands f t).map (purifyT atoms fresh)))
+  E.set i (side l, side r) ++ (atoms.zip fresh).map fun p => (p.1, var p.2)
 
 /-! ## The derivation -/
 
@@ -414,6 +427,13 @@ def run (c : Cert) : Nat → Nat → List Term → List Eqn → Bool
         ((List.range w.length).all fun j => tsort M c.sorts (nthD w j (var 0)) == nth A.sh.sorts j) &&
         (α.zip A.img).all fun (t, u) => beq t (norm M c.sorts (subst (nth w) u))
       | none => false
+    | some (.purify f i atoms fresh p) => match nth E i, M.acu? f with
+      | some (l, r), some A =>
+        tsort M c.sorts l == some A.bag && tsort M c.sorts r == some A.bag &&
+        atoms.length == fresh.length && freshOk c.sorts A.bag α E fresh &&
+        atoms.all (memT · (summands f l ++ summands f r)) &&
+        run c n p α (purifyEqs M c.sorts f i atoms fresh l r E)
+      | _, _ => false
     | some (.acu f i unk mults sels ps) =>
       match acuSolve M c.sorts α E f i unk mults sels with
       | some states => states.length == ps.length &&
