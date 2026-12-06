@@ -249,15 +249,6 @@ def selections : List (List Nat) :=
   (covers (ks.filter fun k => !(marks k).isEmpty) marks sh.nonVarPositions.length
     sh.nonVarPositions).map (ks.filter (fun k => (marks k).isEmpty) ++ ·)
 
-/-- The selections over a given basis `B` (as `selections` over `basis`). Not used by the
-checker: the tactic orders a certificate's selections by it, from the certificate's basis,
-without enumerating the solutions. -/
-def selectionsOf (B : List (List Nat)) : List (List Nat) :=
-  let marks (k : Nat) := sh.marked (nthD B k [])
-  let ks := List.range B.length
-  (covers (ks.filter fun k => !(marks k).isEmpty) marks sh.nonVarPositions.length
-    sh.nonVarPositions).map (ks.filter (fun k => (marks k).isEmpty) ++ ·)
-
 end Dio
 
 /-! ## ACU-solve -/
@@ -365,9 +356,8 @@ def acuSolve (vs : List Nat) (α : List Term) (E : List Eqn) (f i : Nat) (unk : 
       | _ => none
     if argumentsOk f l r unk mults && tsort M vs l == some A.bag && tsort M vs r == some A.bag &&
         unk.all isBagVar &&
-        sh.selections.length == sels.length &&
-        (sh.selections.zip sels).all (fun (C, S, z) => S.isPerm C &&
-          z.length == S.length && freshOk vs A.bag α E z) then
+        sh.selections.all (fun C => sels.any fun (S, _) => S.isPerm C) &&
+        sels.all (fun (S, z) => z.length == S.length && freshOk vs A.bag α E z) then
       some <| sels.map fun (S, z) =>
         let upd := acuUpd M vs bagVars (theta f unk B S z)
         (α.map upd, (E.eraseIdx i).map fun e => (upd e.1, upd e.2))

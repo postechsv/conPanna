@@ -94,12 +94,14 @@ solved by `acu-solve`, where the variable is an alien.
        :op f                                   the ACU operator
        :eqs (i ...)                            the equations it solves, all with top f or a variable side
        :unknowns (u₁ ... uₘ)                   the maximal non-f subterms of those equations
-       :bounds (b₁ ... bₘ)                     inf for a variable of sort f, 1 otherwise ("alien")
        [:cover (c₁ ... cₘ)]                    1 if uⱼ must receive an element; default: 1 exactly for aliens
        :rows ((c₁ ... cₘ) ...)                 one per equation: occurrences left minus right
        :basis ((v₁ ... vₘ) ...)                minimal nonzero solutions of the rows within the bounds
        :selections ((sel (k ...) :fresh (Z ...)) ...)   one per premise, by basis position
        :premises (id ...))
+
+The bounds are not listed: the checker gives an unknown bound 1 exactly when the state
+names it by an atom (a naming equation `atom = V`), and no bound otherwise.
 
 Version 1 covers ACU operators with an identity: then every alien-free vector can be taken
 (its fresh variable may be the identity), which is what makes the maximal selections
@@ -145,7 +147,7 @@ These equations are solved by the free rules (ELIM `Z_k := atom`, DECOMP, CLASH)
 3. *Basis completeness (clash-free).* Every nonzero vector within the bounds that solves
    every row and has no two clashing aliens is componentwise above some basis vector.
    (A closed Presburger formula.)
-4. *Selections.* The listed selections are exactly the legal selections.
+4. *Selections.* Every legal selection is listed, in any order.
 
 Obligations 1, 2 and 4 are finite computations; 3 is the only quantified one.
 
@@ -176,7 +178,6 @@ with fruits a, b inside the baskets (documentation/worked-example.html):
 
     (step s0 acu-solve :op v :eqs (0)
        :unknowns (S T (f (u a W)) R (f Y) (f (u a X)))
-       :bounds   (inf inf 1 inf 1 1)
        :rows     ((-1 -1 -1 1 1 1))
        :basis    ((1 0 0 0 0 1) (1 0 0 0 1 0) (0 1 0 0 0 1) (0 1 0 0 1 0)   ; A or B into S or T
                   (0 0 1 1 0 0)                                           ; C from R
@@ -194,11 +195,11 @@ with fruits a, b inside the baskets (documentation/worked-example.html):
     ; selection (1 7 5 6): B into S, and A, C together: pending  f({a} ∪ X) = f({a} ∪ W)
     (step s5 decomp :eq 0 :premises (s6))
     (step s6 acu-solve :op u :eqs (0)
-       :unknowns (X W) :bounds (inf inf) :rows ((1 -1))          ; a cancelled
+       :unknowns (X W) :rows ((1 -1))          ; a cancelled
        :basis ((1 1)) :selections ((sel (0) :fresh (Z3))) :premises (s6a))
     (step s6a leaf :premises ())
     (step s7 decomp :eq 0 :premises (s8))
-    (step s8 acu-solve :op u :eqs (0) :unknowns (X W) :bounds (inf inf) :rows ((1 -1))
+    (step s8 acu-solve :op u :eqs (0) :unknowns (X W) :rows ((1 -1))
        :basis ((1 1)) :selections ((sel (0) :fresh (Z3))) :premises (s8a))
     (step s8a leaf :premises ())
     ; selections (0 8 5 6), (2 8 5 6): A into S or T, and B, C together: pending  f(Y) = f({a} ∪ W)

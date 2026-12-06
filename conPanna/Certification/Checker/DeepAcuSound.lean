@@ -84,7 +84,7 @@ theorem acu_sound (hM : M.Lawful) {vs : List Nat} {ρ : M.Valuation} {α : List 
   subst h
   set sh := dioOf E us ms
   simp only [Bool.and_eq_true, beq_iff_eq] at hc
-  obtain ⟨⟨⟨⟨⟨hok, hsl⟩, hsr⟩, hun⟩, hlen⟩, hfr⟩ := hc
+  obtain ⟨⟨⟨⟨⟨hok, hsl⟩, hsr⟩, hun⟩, hsel⟩, hfr⟩ := hc
   -- every argument is a bag variable
   replace hun : ∀ t ∈ us, ∃ x, t = var x ∧ vs[x]? = some A.bag := fun t ht => by
     have := List.all_eq_true.1 hun t ht
@@ -92,10 +92,10 @@ theorem acu_sound (hM : M.Lawful) {vs : List Nat} {ρ : M.Valuation} {α : List 
     | var x => exact ⟨x, rfl, by simpa using this⟩
     | app _ _ => simp at this
     | acu _ _ => simp at this
-  simp only [List.all_eq_true] at hfr
-  replace hfr : ∀ p ∈ sh.selections.zip sels, p.2.1.isPerm p.1 = true ∧
-      p.2.2.length = p.2.1.length ∧ (freshOk vs A.bag α E p.2.2 = true) := fun p hp => by
-    simpa [Bool.and_eq_true, beq_iff_eq, and_assoc] using hfr p hp
+  simp only [List.all_eq_true, List.any_eq_true] at hsel hfr
+  replace hfr : ∀ p ∈ sels, p.2.length = p.1.length ∧
+      (freshOk vs A.bag α E p.2 = true) := fun p hp => by
+    simpa [Bool.and_eq_true, beq_iff_eq] using hfr p hp
   -- the equation and its value
   have hlr : (l, r) ∈ E := by
     rw [nth_eq_getElem?] at hE; exact List.mem_of_getElem? hE
@@ -278,15 +278,13 @@ theorem acu_sound (hM : M.Lawful) {vs : List Nat} {ρ : M.Valuation} {α : List 
     hcov
   rw [hfreeL] at hpermC
   -- the premise: the certificate's listing of that selection
-  obtain ⟨jj, hjj, hget⟩ := List.getElem_of_mem hmem
-  have hjjs : jj < sels.length := by rw [← hlen]; exact hjj
-  have hjjz : jj < (sh.selections.zip sels).length := by
-    rw [List.length_zip, ← hlen, Nat.min_self]; exact hjj
+  obtain ⟨p0, hp0, hisP⟩ := hsel C hmem
+  obtain ⟨jj, hjjs, hget⟩ := List.getElem_of_mem hp0
   set S' := (sels[jj]'hjjs).1
   set fresh := (sels[jj]'hjjs).2
   have hsj : sels[jj]'hjjs = (S', fresh) := rfl
-  have hzip : (sh.selections.zip sels)[jj]'hjjz = (C, S', fresh) := by simp [hget, hsj]
-  obtain ⟨hisP, hflen, hfresh⟩ := hfr _ (hzip ▸ List.getElem_mem hjjz)
+  replace hisP : S'.isPerm C = true := by simpa [S', hget] using hisP
+  obtain ⟨hflen, hfresh⟩ := hfr _ (List.getElem_mem hjjs)
   have hperm : S'.Perm (free ++ T) := (List.isPerm_iff.1 hisP).trans hpermC
   have hnodup : S'.Nodup := by
     refine hperm.nodup_iff.2 (List.Nodup.append ((List.nodup_range).filter _) ?_ ?_)

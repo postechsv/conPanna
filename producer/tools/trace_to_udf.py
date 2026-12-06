@@ -472,9 +472,7 @@ class Deriv:
             premises.append(self.derive(E2, alpha2, None, 0, ren2))
             fresh = [Z[k].name for k in S]
             sel_text.append(f"(sel ({' '.join(map(str, S))}) :fresh ({' '.join(fresh)}))")
-        bd = lambda b: "inf" if b == INF else str(b)
         st[2] = (f":op {op} :eqs ({i})\n   :unknowns ({' '.join(map(sexp, unk))})"
-                 f"\n   :bounds ({' '.join(map(bd, bounds))})"
                  f"\n   :rows (({' '.join(map(str, ms))}))"
                  f"\n   :basis ({' '.join('(' + ' '.join(map(str, v)) + ')' for v in basis)})"
                  f"\n   :selections ({' '.join(sel_text)})")
