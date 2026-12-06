@@ -287,6 +287,17 @@ class Deriv:
                 self.used.add(name)
                 return V(name, self.sig.acu[op][0])
 
+    def fresh_rows(self, op, n):
+        """Fresh variables for an ACU step's basis rows: row k gets Z<k> in every case (the
+        cases are separate branches, and the checker wants them fresh only in each case's
+        state). A later ACU step whose names are taken uses Za<k>, Zb<k>, ..."""
+        for prefix in ["Z"] + [f"Z{c}" for c in "abcdefghijklmnopqrstuvwxy"]:
+            names = [f"{prefix}{k}" for k in range(n)]
+            if not any(x in self.used for x in names):
+                self.used.update(names)
+                return [V(x, self.sig.acu[op][0]) for x in names]
+        raise ValueError("out of names for fresh variables")
+
     def purify(self, op, i, E, atoms):
         """PURIFY on equation i: each atom becomes a fresh variable, and the naming equation
         atom = variable goes to the end of the state (DeepCalculus.lean: purifyEqs)."""
@@ -464,8 +475,9 @@ class Deriv:
         if pst:
             pst[3] = [st[0]]
         sel_text, premises = [], []
+        Zs = self.fresh_rows(op, len(basis))
         for S in sels:
-            Z = {k: self.fresh(op) for k in S}
+            Z = {k: Zs[k] for k in S}
             th = {u: A(op, tuple(Z[k] for k in S for _ in range(basis[k][j])))
                   for j, u in enumerate(unk)}
             E2, alpha2, ren2 = self.apply(th, E[:i] + E[i + 1:], alpha, ren)
@@ -629,7 +641,6 @@ class Deriv:
         if sorted(j for _, cs, _ in blocks for j in cs) != list(range(len(U))) or \
                 sorted(q for _, _, ps in blocks for q in ps) != list(range(len(basis))):
             raise ValueError(f"Maude's {sy.op} system does not split into its equations")
-        bd = lambda b: "inf" if b == INF else str(b)
 
         def emit(bi, E, pos, alpha, ren, th_acc, chosen, Zg):
             """The acu-solve step of block bi; pos: Maude-side equation index -> its index
@@ -651,8 +662,9 @@ class Deriv:
             if pst:
                 pst[3] = [st[0]]
             sel_text, premises = [], []
+            Zs = self.fresh_rows(sy.op, len(basisB))
             for sB in legal(basisB, boundsB):
-                Z = {p: self.fresh(sy.op) for p in sB}
+                Z = {p: Zs[p] for p in sB}
                 th = {u: A(sy.op, tuple(Z[p] for p in sB for _ in range(basisB[p][j])))
                       for j, u in enumerate(VB)}
                 rest = [i for i in range(len(E)) if i not in here]
@@ -675,7 +687,6 @@ class Deriv:
                 fresh = [Z[p].name for p in sB]
                 sel_text.append(f"(sel ({' '.join(map(str, sB))}) :fresh ({' '.join(fresh)}))")
             st[2] = (f":op {sy.op} :eqs ({' '.join(map(str, here))})\n   :unknowns ({' '.join(map(sexp, VB))})"
-                     f"\n   :bounds ({' '.join(map(bd, boundsB))})"
                      f"\n   :rows ({' '.join('(' + ' '.join(map(str, r)) + ')' for r in rowsB)})"
                      f"\n   :basis ({' '.join('(' + ' '.join(map(str, v)) + ')' for v in basisB)})"
                      f"\n   :selections ({' '.join(sel_text)})")
