@@ -873,7 +873,7 @@ def translate(model, module, eqs, footprint, out=None, answers=None, context=(),
         j = next((j for j, m in enumerate(ms) if "noMatch" not in m.op), None)
         if j is not None:
             covered += 1
-            w = " ".join(f"({x.name} {sexp(t)})" for x, t in substitution(ms[j]).items())
+            w = " ".join(f"({names[j].get(x.name, x.name)} {sexp(t)})" for x, t in substitution(ms[j]).items())
             st[1:3] = ["cover", f":answer a{j} :witness ({w})"]
     sorts = sorted({s for _, d_, c in sig.ops for s in d_ + [c]} | {s for s, _ in sig.acu.values()})
     lines = ["(udf 1)", "(signature"]
