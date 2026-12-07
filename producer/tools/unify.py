@@ -9,8 +9,11 @@ Reply:   {"unifiers": [[{"X": T, ...}, ...], ...], "udf": [text, ...]}
 
 A term T is {"var": name, "sort": S} or {"op": name, "sort": S, "args": [T, ...]}. For each
 problem, one run of the instrumented Maude computes Maude's filtered unifiers (from its
-trace, in Maude's own variable names) and their completeness certificate, a UDF derivation
-(trace_to_udf.py). Untrusted: Lean checks the certificate.
+footprint, in Maude's own variable names) and their completeness certificate, a UDF derivation
+(footprint_to_udf.py). Untrusted: Lean checks the certificate.
+
+With CONPANNA_DUMP=<dir> set, each problem's footprint and certificate are also written to
+<dir> (footprint.txt, cert.udf; numbered when there are several). Unset: no effect.
 """
 import json, os, sys
 
@@ -25,17 +28,30 @@ def render(t):
 
 
 def term_json(t):
-    """A term of trace_to_udf as a JSON term."""
-    import trace_to_udf as tu
+    """A term of footprint_to_udf as a JSON term."""
+    import footprint_to_udf as tu
     if isinstance(t, tu.V):
         return {"var": t.name, "sort": t.sort}
     return {"op": t.op, "args": [term_json(a) for a in t.args]}
 
 
+def dump(i, n, footprint, udf):
+    """With CONPANNA_DUMP=<dir>: Maude's footprint and the certificate, as files."""
+    out = os.environ.get("CONPANNA_DUMP")
+    if not out:
+        return
+    os.makedirs(out, exist_ok=True)
+    k = f"-{i}" if n > 1 else ""
+    with open(os.path.join(out, f"footprint{k}.txt"), "w") as f:
+        f.write(footprint)
+    with open(os.path.join(out, f"cert{k}.udf"), "w") as f:
+        f.write(udf + "\n")
+
+
 def certify(req):
-    import trace_to_udf as tu
+    import footprint_to_udf as tu
     unifiers, udfs = [], []
-    for p in req["problems"]:
+    for i, p in enumerate(req["problems"]):
         context = [tu.V(v["name"], v["sort"]) for v in p.get("vars", [])]
         text, st = tu.extract(os.path.abspath(req["model"]), "CTOR", [(render(p["lhs"]), render(p["rhs"]))],
                               context=context, canonical=True)
@@ -43,6 +59,7 @@ def certify(req):
             raise SystemExit(f"unify.py: a leaf of the derivation is not covered\n\n{text}")
         unifiers.append([{x.name: term_json(t) for x, t in a.items()} for a in st["answer_terms"]])
         udfs.append(text)
+        dump(i, len(req["problems"]), st["footprint"], text)
     json.dump({"unifiers": unifiers, "udf": udfs}, sys.stdout)
 
 

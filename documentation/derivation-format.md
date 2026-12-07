@@ -216,8 +216,8 @@ The eight leaves are the eight most general unifiers: four with A and B each in 
 ## 7. Relation to the producer and the checker
 
 - **Producer (Maude).** `MAUDE_UNIFICATION_TRACE` makes Maude print one event per
-  inference step; `producer/tools/trace_tree.py` rebuilds the search tree, and
-  `producer/tools/trace_to_udf.py` extracts the derivation. It keeps only the maximal
+  inference step; `producer/tools/footprint_tree.py` rebuilds the search tree, and
+  `producer/tools/footprint_to_udf.py` extracts the derivation. It keeps only the maximal
   selections (Maude also enumerates non-maximal ones, for order-sorted reasons), undoes
   Maude's purification of aliens by fresh variables, and reads each basis from Maude
   (Maude leaves out vectors with clashing aliens, hence obligation 3's form). The answers

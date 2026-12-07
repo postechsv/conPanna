@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""Extract a UDF derivation (documentation/derivation-format.md) from Maude's unification trace.
+"""Extract a UDF derivation (documentation/derivation-format.md) from Maude's unification footprint.
 
-  python3 producer/tools/trace_to_udf.py model.maude Module 'lhs-meta' 'rhs-meta' ...
+  python3 producer/tools/footprint_to_udf.py model.maude Module 'lhs-meta' 'rhs-meta' ...
       # prints the derivation of  lhs =? rhs /\\ ...  and checks its leaves
 
 The derivation follows the calculus of the format. Its states and free steps (delete,
 decomp, elim, clash, occurs) are recomputed here, which is syntactic; the arithmetic of
 each acu-solve (basis and selections) is read from the matching ACU subproblem of Maude's
-search tree (trace_tree.py). Maude's subproblems differ from the calculus's in three ways,
+search tree (footprint_tree.py). Maude's subproblems differ from the calculus's in three ways,
 all undone here:
   - Maude names subterms by fresh variables (purification, p = s) and re-solves variables
     it bound earlier (X = t). Such a variable has a row defining it as a sum of the other
@@ -24,7 +24,7 @@ decides ground equations directly (rule `ground`). The leaves form a complete se
 unifiers, possibly with instances of one another. Maude runs filtered unification
 (metaVariantUnify ... filter): its answers are the unifiers its filter keeps, and each leaf
 is closed by `cover` with the answer that kept it, the witness being the filter's matcher
-(composed along evictions; trace events vunifier, vmatch, vevicted, vsurvivor, vfree).
+(composed along evictions; footprint events vunifier, vmatch, vevicted, vsurvivor, vfree).
 Given answers instead (a user's unifier set) are matched against the leaves (metaMatch).
 Untrusted: the derivation is checked by Lean.
 """
@@ -33,7 +33,7 @@ from fractions import Fraction
 from itertools import product
 from dataclasses import dataclass, field
 
-import trace_tree
+import footprint_tree
 
 INF = 2147483647
 
@@ -108,7 +108,7 @@ class Sig:
     def __init__(self, model, module, out=None):
         """From Maude's output `out` holding  upModule('M, true) , or a run of its own."""
         if out is None:
-            out, _ = trace_tree.maude(f"load {model}\n{Sig.command(module)}")
+            out, _ = footprint_tree.maude(f"load {model}\n{Sig.command(module)}")
         m, _ = parse_prefix(re.split(r"\n={5,}|\nBye", out.split("result FModule:", 1)[1])[0])
         self.acu, self.ops, self.subsorts = {}, [], []    # acu: op -> (sort, identity)
         q = lambda a: a.op.lstrip("'")
@@ -378,10 +378,10 @@ class Deriv:
             st[3] = [self.derive(E2, alpha2, branch, pos, ren2)]
             return st[0]
         # ACU equations remain: the next Maude subproblem solves some of them, or, where
-        # Maude's trace does not fit the calculus, our own step does
+        # Maude's footprint does not fit the calculus, our own step does
         if branch is None:
             return self.own_acu(E, kinds, alpha, ren)
-        while pos < len(branch.events) and not isinstance(branch.events[pos], trace_tree.Frame):
+        while pos < len(branch.events) and not isinstance(branch.events[pos], footprint_tree.Frame):
             kind, text = branch.events[pos]
             if kind == "bind":                       # p := t, t an alien: p labels t
                 p, t = (parse_prefix(x)[0] for x in text.split(" := ", 1))
@@ -499,7 +499,7 @@ class Deriv:
         if branch.ids:
             return branch.ids[0]
         for f in branch.events[pos:]:
-            if isinstance(f, trace_tree.Frame):
+            if isinstance(f, footprint_tree.Frame):
                 sy = read_frame(f)
                 by_sel = {tuple(sorted(int(x[1:]) for x in b.selection)): b for b in f.branches}
                 for sel in sorted(legal([v for _, v in sy.basis], sy.bounds), key=len, reverse=True):
@@ -569,7 +569,7 @@ class Deriv:
             r = dict(r)
             if b is not None:
                 fresh = dict(re.match(r"#(\d+) := (.*)", e[1].split(" ", 1)[1]).groups()
-                             for e in b.events if not isinstance(e, trace_tree.Frame) and e[0] == "acu-fresh")
+                             for e in b.events if not isinstance(e, footprint_tree.Frame) and e[0] == "acu-fresh")
                 for k in k_sel:
                     if str(sy.basis[k][0]) in fresh:
                         r[parse_prefix(fresh[str(sy.basis[k][0])])[0]] = extra(k)
@@ -699,7 +699,7 @@ class Deriv:
 # ----------------------------------------------------------------------------- driver
 
 
-FILTERED = trace_tree.ALL_UNIFIERS.replace("metaUnify(M, P, 0, N)", "metaVariantUnify(M, P, empty, '#, filter, N)")
+FILTERED = footprint_tree.ALL_UNIFIERS.replace("metaUnify(M, P, 0, N)", "metaVariantUnify(M, P, empty, '#, filter, N)")
 
 
 def from_meta(t):
@@ -722,14 +722,14 @@ def results(out, sort):
     return [A(r) if r.startswith("(") else parse_prefix(r)[0] for r in re.findall(rf"result {sort}: (.*)", out)]
 
 
-def filter_events(trace):
+def filter_events(footprint):
     """Maude's unifier filter (filtered mode): for each unifier it dropped, the unifier that
     subsumed it and the matcher (its variable names to terms over the dropped one's), and the
     survivors in answer order, and the answers: the survivors' bindings of the problem's
     variables, in Maude's own names (its printed output renames them)."""
     covers, survivors, matcher, answers, order, first = {}, [], {}, {}, [], None
     free, freed = {}, {}       # per unifier: its variables' names in the search
-    for kind, rest in trace_tree.events(trace):
+    for kind, rest in footprint_tree.events(footprint):
         if kind == "vfree":
             old, _, new = rest.split(" ", 2)
             freed[new.rsplit(":", 1)[0]] = old.rsplit(":", 1)[0] if ":" in old else old
@@ -777,33 +777,33 @@ def extract(model, module, eqs, answers=None, context=(), canonical=False):
     `canonical`: each answer's variables are named #1, #2, ... in the order of their names,
     as Lean's decoding of the answers binds them (maudeUnify.lean), so that the derivation
     is stated in the obligation's own names (Reflect/Tactic.lean)."""
-    # one Maude run: the module, and the filtered unification with its trace
-    trace, nr, out = trace_tree.run(model, module, eqs, filtered=True, before=Sig.command(module))
+    # one Maude run: the module, and the filtered unification with its footprint
+    footprint, nr, out = footprint_tree.run(model, module, eqs, filtered=True, before=Sig.command(module))
     sig = Sig(model, module, out)
     problem = [(sig.norm(parse_meta(l)), sig.norm(parse_meta(r))) for l, r in eqs]
     variables = sorted({x for e in problem for t in e for x in walk(t) if isinstance(x, V)}
                        | set(context), key=repr)
     d = Deriv(sig, variables)
-    d.derive(problem, {v: v for v in variables}, trace_tree.build(trace), 0, {})
+    d.derive(problem, {v: v for v in variables}, footprint_tree.build(footprint), 0, {})
     sound = sum(all(sig.norm(subst(l, a)) == sig.norm(subst(r, a)) for l, r in problem)
                 for a, *_ in d.leaves)
     # the answers: Maude's filtered unifiers (or the given ones); each leaf is closed by an
     # instance of one
     own = answers is None
-    covers, survivors, traced, free = filter_events(trace)
+    covers, survivors, maude_answers, free = filter_events(footprint)
     if own:
         # without variables, Maude's one unifier binds nothing (no binding events): the
         # empty substitution
-        if not traced and not variables and nr:
-            traced = [{}]
+        if not maude_answers and not variables and nr:
+            maude_answers = [{}]
         # a variable in no equation is left as it is (Lean's decoding binds it so too)
-        answers = [{**{v: v for v in variables}, **a} for a in traced]
+        answers = [{**{v: v for v in variables}, **a} for a in maude_answers]
     answers = [{x: sig.norm(t) for x, t in a.items()} for a in answers]
     names = [{y.name: (f"#{i + 1}" if canonical else y.name) for i, y in enumerate(sorted(
         {y for t in a.values() for y in walk(t) if isinstance(y, V)}, key=lambda y: y.name))}
         for a in answers]
-    # own answers: the witnesses are Maude's matchers, read off the filter's trace
-    covered = from_trace = 0
+    # own answers: the witnesses are Maude's matchers, read off the filter's footprint
+    covered = from_footprint = 0
     if own:
         for alpha, st, k, ren in d.leaves:
             if k is not None:
@@ -826,7 +826,7 @@ def extract(model, module, eqs, answers=None, context=(), canonical=False):
                     ws = " ".join(f"({names[j][y]} {sexp(t)})" for y, t in sorted(w.items()))
                     st[1:3] = ["cover", f":answer a{j} :witness ({ws})"]
                     covered += 1
-                    from_trace += 1
+                    from_footprint += 1
                     break
     consts = {n: c for n, dm, c in sig.ops if not dm} | {i: s for s, i in sig.acu.values()}
     esc = lambda n: re.sub(r"([{}\[\](), ])", r"`\1", n)
@@ -853,7 +853,7 @@ def extract(model, module, eqs, answers=None, context=(), canonical=False):
             pat = ", ".join(meta(sigma.get(x, x)) for x in variables)
             sub = ", ".join(meta(alpha[x]) for x in variables)
             script += f"red metaMatch(upModule('UDF-MATCH, false), 'udfTup[{pat}], 'udfTup[{sub}], nil, 0) .\n"
-    out, _ = trace_tree.maude(f"load {model}\n{tup}{script}") if script else ("", "")
+    out, _ = footprint_tree.maude(f"load {model}\n{tup}{script}") if script else ("", "")
     matches = iter(results(out, r"(?:Substitution\??|Assignment)"))
     for alpha, st in open_leaves:
         ms = [next(matches) for _ in answers]
@@ -880,7 +880,7 @@ def extract(model, module, eqs, answers=None, context=(), canonical=False):
     for sid, rule, args, prem in d.steps:
         lines.append(f"(step {sid} {rule}{' ' + args if args else ''} :premises ({' '.join(prem)}))")
     return "\n".join(lines), dict(leaves=len(d.leaves), unifiers=sound, answers=len(answers),
-                                   covered=covered, from_trace=from_trace, maude=nr,
+                                   covered=covered, from_footprint=from_footprint, maude=nr, footprint=footprint,
                                    answer_terms=answers)
 
 

@@ -1,0 +1,62 @@
+@u vrename 0x64ba345d4000 X1:Bag := X1:Bag
+@u vrename 0x64ba345d4000 X2:Bag := X2:Bag
+@u vrename 0x64ba345d4000 X3:Bag := X3:Bag
+@u acu-eq union(X1:Bag, X1:Bag, X2:Bag, single(a), single(b), single(c)) =? union(X3:Bag, single(b), single(b), single(b), single(c))
+@u acu-system 0x64ba345e74a0 union unknowns [0: X3:Bag bound 2147483647] [1: single(b) bound 1 cover] [2: X1:Bag bound 2147483647] [3: X2:Bag bound 2147483647] [4: single(a) bound 1 cover] equations (-1,-2,2,1,1)
+@u acu-basis 0x64ba345e74a0 #5(2,0,1,0,0) #4(1,0,0,1,0) #3(1,0,0,0,1) #2(0,1,1,0,0) #1(0,1,0,2,0) #0(0,1,0,1,1)
+@u acu-select 0x64ba345e74a0 #5 #4 #3 #2
+@u acu-fresh 0x64ba345e74a0 #5 := @1:[Bag]
+@u acu-fresh 0x64ba345e74a0 #4 := X2:Bag
+@u acu-fresh 0x64ba345e74a0 #3 := @2:[Bag]
+@u acu-fresh 0x64ba345e74a0 #2 := @3:[Bag]
+@u acu-assign 0x64ba345e74a0 X3:Bag := union(X2:Bag, @1:[Bag], @1:[Bag], @2:[Bag])
+@u acu-assign 0x64ba345e74a0 single(b) := @3:[Bag]
+@u bind @3:[Bag] := single(b)
+@u acu-assign 0x64ba345e74a0 X1:Bag := union(@1:[Bag], @3:[Bag])
+@u acu-assign 0x64ba345e74a0 single(a) := @2:[Bag]
+@u bind @2:[Bag] := single(a)
+@u vfree X2:Bag := @1:Bag
+@u vfree @1 := @2:Bag
+@u vunifier 0
+@u acu-select 0x64ba345e74a0 #5 #4 #3 #1
+@u acu-fresh 0x64ba345e74a0 #5 := X1:Bag
+@u acu-fresh 0x64ba345e74a0 #4 := @1:[Bag]
+@u acu-fresh 0x64ba345e74a0 #3 := @2:[Bag]
+@u acu-fresh 0x64ba345e74a0 #1 := @3:[Bag]
+@u acu-assign 0x64ba345e74a0 X3:Bag := union(X1:Bag, X1:Bag, @1:[Bag], @2:[Bag])
+@u acu-assign 0x64ba345e74a0 single(b) := @3:[Bag]
+@u bind @3:[Bag] := single(b)
+@u acu-assign 0x64ba345e74a0 X2:Bag := union(@1:[Bag], @3:[Bag], @3:[Bag])
+@u acu-assign 0x64ba345e74a0 single(a) := @2:[Bag]
+@u bind @2:[Bag] := single(a)
+@u vfree X1:Bag := @1:Bag
+@u vfree @1 := @2:Bag
+@u vunifier 1
+@u acu-select 0x64ba345e74a0 #5 #4 #0
+@u acu-fresh 0x64ba345e74a0 #5 := X1:Bag
+@u acu-fresh 0x64ba345e74a0 #4 := @1:[Bag]
+@u acu-fresh 0x64ba345e74a0 #0 := @2:[Bag]
+@u acu-assign 0x64ba345e74a0 X3:Bag := union(X1:Bag, X1:Bag, @1:[Bag])
+@u acu-assign 0x64ba345e74a0 single(b) := @2:[Bag]
+@u bind @2:[Bag] := single(b)
+@u acu-assign 0x64ba345e74a0 X2:Bag := union(@1:[Bag], @2:[Bag])
+@u acu-assign 0x64ba345e74a0 single(a) := @2:[Bag]
+@u ground single(a) =/= single(b)
+@u acu-select-fail 0x64ba345e74a0
+@u acu-exhausted 0x64ba345e74a0
+@u vsurvivor 0
+@u vsurvivor 1
+@u vanswer 0
+@u vanswerbind 0 0 := union(@2:Bag, single(b))
+@u vanswerbind 0 1 := @1:Bag
+@u vanswerbind 0 2 := union(@1:Bag, @2:Bag, @2:Bag, single(a))
+@u vrename 0x64ba345e74a0 @2:Bag := #1:Bag
+@u vrename 0x64ba345e74a0 @1:Bag := #2:Bag
+@u vanswerretain 0 0x64ba345e74a0
+@u vanswer 1
+@u vanswerbind 1 0 := @1:Bag
+@u vanswerbind 1 1 := union(@2:Bag, single(b), single(b))
+@u vanswerbind 1 2 := union(@1:Bag, @1:Bag, @2:Bag, single(a))
+@u vrename 0x64ba33ff21a0 @1:Bag := #1:Bag
+@u vrename 0x64ba33ff21a0 @2:Bag := #2:Bag
+@u vanswerretain 1 0x64ba33ff21a0

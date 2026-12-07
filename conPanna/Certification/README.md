@@ -134,7 +134,7 @@ no solutions or is covered by an answer.
   `check M c` when it checks the proof (`closeByKernel` wraps the proof in an auxiliary
   lemma that the kernel alone checks).
 
-**FSCD.** The certificate (UDF) as `certify_comp` receives it. Maude's trace gives the
+**FSCD.** The certificate (UDF) as `certify_comp` receives it. Maude's footprint gives the
 `acu-solve` step and two leaves; `producer/tools/udf.py` adds the answers and turns each
 leaf into a `cover` step, with the witness: the answer's new variables `#1, #2` instantiated
 by the leaf's variables.

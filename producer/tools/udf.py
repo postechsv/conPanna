@@ -5,21 +5,21 @@ the Lean tactic `certify_comp`.
   python3 producer/tools/udf.py request.json > reply.json
 
 The request is `certify.py`'s (the dumped model, the problem's variables and their
-nesting, lhs, rhs, and the answers). The instrumented Maude unifies, and its trace is
+nesting, lhs, rhs, and the answers). The instrumented Maude unifies, and its footprint is
 extracted into a derivation whose leaves are covered by the given answers
-(trace_to_udf.py). Reply: {"udf": text}. If a leaf is covered by no answer, the answers
+(footprint_to_udf.py). Reply: {"udf": text}. If a leaf is covered by no answer, the answers
 are not complete, and it exits with that leaf. Untrusted: Lean checks the derivation.
 """
 import json, os, pathlib, sys
 
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-import trace_to_udf as tu  # noqa: E402
+import footprint_to_udf as tu  # noqa: E402
 from unify import render  # noqa: E402
 
 
 def term(t):
-    """A JSON term (unify.py) as a term of trace_to_udf."""
+    """A JSON term (unify.py) as a term of footprint_to_udf."""
     if "var" in t:
         return tu.V(t["var"], t["sort"])
     return tu.A(t["op"], tuple(term(a) for a in t.get("args", [])))

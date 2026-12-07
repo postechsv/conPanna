@@ -1,0 +1,168 @@
+{
+ "model": "model.maude",
+ "problems": [
+  {
+   "lhs": {
+    "op": "union",
+    "sort": "Bag",
+    "args": [
+     {
+      "op": "union",
+      "sort": "Bag",
+      "args": [
+       {
+        "op": "union",
+        "sort": "Bag",
+        "args": [
+         {
+          "op": "union",
+          "sort": "Bag",
+          "args": [
+           {
+            "op": "union",
+            "sort": "Bag",
+            "args": [
+             {
+              "var": "X1",
+              "sort": "Bag"
+             },
+             {
+              "var": "X1",
+              "sort": "Bag"
+             }
+            ]
+           },
+           {
+            "var": "X2",
+            "sort": "Bag"
+           }
+          ]
+         },
+         {
+          "op": "single",
+          "sort": "Bag",
+          "args": [
+           {
+            "op": "a",
+            "sort": "Elem",
+            "args": []
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "op": "single",
+        "sort": "Bag",
+        "args": [
+         {
+          "op": "b",
+          "sort": "Elem",
+          "args": []
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "op": "single",
+      "sort": "Bag",
+      "args": [
+       {
+        "op": "c",
+        "sort": "Elem",
+        "args": []
+       }
+      ]
+     }
+    ]
+   },
+   "rhs": {
+    "op": "union",
+    "sort": "Bag",
+    "args": [
+     {
+      "op": "union",
+      "sort": "Bag",
+      "args": [
+       {
+        "op": "union",
+        "sort": "Bag",
+        "args": [
+         {
+          "op": "union",
+          "sort": "Bag",
+          "args": [
+           {
+            "op": "single",
+            "sort": "Bag",
+            "args": [
+             {
+              "op": "b",
+              "sort": "Elem",
+              "args": []
+             }
+            ]
+           },
+           {
+            "op": "single",
+            "sort": "Bag",
+            "args": [
+             {
+              "op": "b",
+              "sort": "Elem",
+              "args": []
+             }
+            ]
+           }
+          ]
+         },
+         {
+          "op": "single",
+          "sort": "Bag",
+          "args": [
+           {
+            "op": "b",
+            "sort": "Elem",
+            "args": []
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "op": "single",
+        "sort": "Bag",
+        "args": [
+         {
+          "op": "c",
+          "sort": "Elem",
+          "args": []
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "var": "X3",
+      "sort": "Bag"
+     }
+    ]
+   },
+   "vars": [
+    {
+     "name": "X1",
+     "sort": "Bag"
+    },
+    {
+     "name": "X2",
+     "sort": "Bag"
+    },
+    {
+     "name": "X3",
+     "sort": "Bag"
+    }
+   ]
+  }
+ ]
+}

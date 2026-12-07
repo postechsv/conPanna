@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Rebuild Maude's unification search tree from its unification trace.
+"""Rebuild Maude's unification search tree from its unification footprint.
 
-  python3 producer/tools/trace_tree.py model.maude Module 'lhs-meta' 'rhs-meta' ...
+  python3 producer/tools/footprint_tree.py model.maude Module 'lhs-meta' 'rhs-meta' ...
       # runs the instrumented Maude (maude/build.sh) on  lhs =? rhs /\ ...  and prints the tree
 
 The instrumented Maude prints one event per inference step when MAUDE_UNIFICATION_TRACE
@@ -20,7 +20,7 @@ MAUDE = ROOT / "maude" / "Opt" / "src" / "Main" / "maude"
 MAUDE_LIB = ROOT / "maude" / "src" / "Main"
 
 ALL_UNIFIERS = """
-fmod TRACE-ALL-UNIFIERS is
+fmod FOOTPRINT-ALL-UNIFIERS is
   protecting META-LEVEL .
   sort UList .
   subsort UnificationPair < UList .
@@ -59,16 +59,16 @@ class Frame:
         return sum(b.nr_leaves() for b in self.branches)
 
 
-def maude(script, trace=False):
+def maude(script, footprint=False):
     """Run the instrumented Maude on a script: (stdout, stderr). Terms print in prefix form."""
     env = dict(os.environ, MAUDE_LIB=str(MAUDE_LIB))
-    if trace:
+    if footprint:
         env["MAUDE_UNIFICATION_TRACE"] = "1"
     r = subprocess.run([str(MAUDE), "-no-banner", "-no-wrap", "-no-advise"],
                        input="set print mixfix off .\n" + script + "\nquit\n",
                        capture_output=True, text=True, env=env, check=True)
     if "Warning" in r.stdout:
-        raise SystemExit("trace_tree.py: Maude warnings:\n" + r.stdout)
+        raise SystemExit("footprint_tree.py: Maude warnings:\n" + r.stdout)
     return r.stdout, r.stderr
 
 
@@ -81,44 +81,44 @@ FILTERED = ALL_UNIFIERS.replace("metaUnify(M, P, 0, N)", "metaVariantUnify(M, P,
 
 
 def run(model, module, eqs, filtered=False, before=""):
-    """Unify  eqs  with the instrumented Maude: (trace text, number of unifiers, stdout).
-    Filtered: Maude's filtered unifiers, the trace renamed back to the problem's variables
+    """Unify  eqs  with the instrumented Maude: (footprint text, number of unifiers, stdout).
+    Filtered: Maude's filtered unifiers, the footprint renamed back to the problem's variables
     (`rename_originals`). `before`: commands to run first, in the same Maude process."""
     out, err = maude(f"load {pathlib.Path(model).resolve()}\n{FILTERED if filtered else ALL_UNIFIERS}\n"
-                     f"{before}\nred in TRACE-ALL-UNIFIERS : all(upModule('{module}, false), {problem(eqs)}, 0) .", trace=True)
+                     f"{before}\nred in FOOTPRINT-ALL-UNIFIERS : all(upModule('{module}, false), {problem(eqs)}, 0) .", footprint=True)
     # each unifier is a pair  {_,_}(substitution, n)
     return (rename_originals(err) if filtered else err), out.count("`{_`,_`}("), out
 
 
-def rename_originals(trace):
+def rename_originals(footprint):
     """Variant unification renames the problem's variables (`vrename` events of its first
     search: `R:Boxes := %1:Boxes`); put the original names back."""
     names, first = {}, None
-    for kind, rest in events(trace):
+    for kind, rest in events(footprint):
         if kind == "vrename":
             ptr, orig, _, new = rest.split(" ", 3)
             first = first or ptr
             if ptr == first:
                 names[new] = orig
     if not names:
-        return trace
-    return re.sub(r"%\d+:[\w\[\]]+", lambda m: names.get(m.group(0), m.group(0)), trace)
+        return footprint
+    return re.sub(r"%\d+:[\w\[\]]+", lambda m: names.get(m.group(0), m.group(0)), footprint)
 
 
-def events(trace):
-    for line in trace.splitlines():
+def events(footprint):
+    for line in footprint.splitlines():
         if line.startswith("@u "):
             kind, _, rest = line[3:].partition(" ")
             yield kind, rest
 
 
-def build(trace):
+def build(footprint):
     """The search tree: a root branch holding the steps before the first choice."""
     root = Branch([])
     cursor = root
     stack = []                            # open frames, innermost last
     parent = {}                           # id(frame) -> branch it hangs from
-    for kind, rest in events(trace):
+    for kind, rest in events(footprint):
         ident = rest.split()[0] if rest else ""
         if kind == "acu-system":
             f = Frame(ident, rest[len(ident) + 1:])
@@ -170,9 +170,9 @@ def show(branch, depth=0, out=None):
     return out
 
 
-def check(trace, nr_unifiers):
+def check(footprint, nr_unifiers):
     """The tree accounts for every unifier, and every selection reports its effect."""
-    root = build(trace)
+    root = build(footprint)
     selections = assigned = 0
     stack = [root]
     while stack:
@@ -188,8 +188,8 @@ def check(trace, nr_unifiers):
 
 def main():
     model, module, *sides = sys.argv[1:]
-    trace, nr, _ = run(model, module, list(zip(sides[::2], sides[1::2])))
-    root, ok, sels, assigned = check(trace, nr)
+    footprint, nr, _ = run(model, module, list(zip(sides[::2], sides[1::2])))
+    root, ok, sels, assigned = check(footprint, nr)
     print("\n".join(show(root)))
     print(f"\nunifiers: Maude {nr}, tree leaves {root.nr_leaves()} -> {'ok' if ok else 'MISMATCH'}; "
           f"selections {sels}, with assignments {assigned}")

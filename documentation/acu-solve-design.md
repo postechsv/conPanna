@@ -18,7 +18,7 @@ compatible aliens, IDENTIFY and the disequations `D`.
 | side conditions | S0, S1p, S1b, S2 (per clique), S3 | B nonzero, B solves the rows, S3′ (below) |
 
 The data is what Maude computes (one basis of the whole system), so it is read from its
-trace rather than recomputed.
+footprint rather than recomputed.
 
 ## 2. The rule
 

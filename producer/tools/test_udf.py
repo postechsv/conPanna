@@ -5,7 +5,7 @@
 
 A problem is a file `NAME.maude` next to the model `models.maude`, stating
 `red certify('MODULE, …, lhs, rhs) .` (a system: `eqn(lhs, rhs) ;; …` as its last
-argument); only the module and the equations are read. For each, trace_to_udf.py runs the
+argument); only the module and the equations are read. For each, footprint_to_udf.py runs the
 instrumented Maude and extracts the derivation; the problem passes when every leaf is a
 unifier and is covered by one of Maude's filtered unifiers. Lean is not involved.
 """
@@ -13,7 +13,7 @@ import pathlib, re, sys
 
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-import trace_to_udf  # noqa: E402
+import footprint_to_udf  # noqa: E402
 
 TESTS = HERE.parent / "tests"
 
@@ -53,7 +53,7 @@ def problem(text):
 
 def main():
     dirs = [pathlib.Path(d) for d in sys.argv[1:]] or sorted(p for p in TESTS.iterdir() if p.is_dir())
-    total, failed, leaves, from_trace = 0, [], 0, 0
+    total, failed, leaves, from_footprint = 0, [], 0, 0
     for d in dirs:
         for req in sorted(d.glob("*.maude")):
             if req.name == "models.maude":
@@ -64,14 +64,14 @@ def main():
             total += 1
             name = f"{d.name}/{req.stem}"
             try:
-                _, st = trace_to_udf.extract(str((d / "models.maude").resolve()), *p)
+                _, st = footprint_to_udf.extract(str((d / "models.maude").resolve()), *p)
                 leaves += st["leaves"]
-                from_trace += st["from_trace"]
+                from_footprint += st["from_footprint"]
                 if not st["leaves"] == st["unifiers"] == st["covered"]:
                     failed.append((name, {k: v for k, v in st.items() if k != "answer_terms"}))
             except Exception as e:
                 failed.append((name, f"{type(e).__name__}: {str(e)[:150]}"))
-    print(f"{total} problems, {total - len(failed)} ok; witnesses from the trace: {from_trace} of {leaves} leaves")
+    print(f"{total} problems, {total - len(failed)} ok; witnesses from the footprint: {from_footprint} of {leaves} leaves")
     for name, why in failed:
         print("  FAIL", name, why)
     sys.exit(1 if failed else 0)

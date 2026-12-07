@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Fuzz the producer: random unification systems over the many-sorted models of
 tests/fuzz/models.maude (flat bags, a self-cyclic bag, a bag cycling through a free sort).
-Each problem goes through trace_to_udf.extract; failures are grouped by message.
+Each problem goes through footprint_to_udf.extract; failures are grouped by message.
 
   python3 producer/tools/fuzz.py [N] [SEED]      # default 300 problems, seed 0
   python3 producer/tools/fuzz.py --save DIR ...   # also write one failing problem per message
@@ -11,7 +11,7 @@ from collections import defaultdict
 
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-import trace_to_udf  # noqa: E402
+import footprint_to_udf  # noqa: E402
 
 MODELS = HERE.parent / "tests" / "fuzz" / "models.maude"
 
@@ -88,7 +88,7 @@ def main():
         mod, eqs = problem(rng)
         signal.alarm(30)
         try:
-            udf, st = trace_to_udf.extract(str(MODELS), mod, eqs)
+            udf, st = footprint_to_udf.extract(str(MODELS), mod, eqs)
             if " occurs " in udf:
                 # the checker has no occurs rule (the tactic maps it to clash, which needs
                 # two constructor terms): Lean rejects this certificate

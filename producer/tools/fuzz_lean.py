@@ -10,8 +10,8 @@ import pathlib, random, sys
 
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-import fuzz, trace_to_udf  # noqa: E402
-from trace_to_udf import V, A  # noqa: E402
+import fuzz, footprint_to_udf  # noqa: E402
+from footprint_to_udf import V, A  # noqa: E402
 
 HEADER = """import conPanna.Reflect.Tactic
 set_option linter.style.longLine false
@@ -211,18 +211,18 @@ def main():
         if k >= n:
             break
         try:
-            udf, st = trace_to_udf.extract(str(fuzz.MODELS), mod, eqs)
+            udf, st = footprint_to_udf.extract(str(fuzz.MODELS), mod, eqs)
         except Exception as e:
             print(f"skipped (producer): {mod} {eqs}: {e}")
             continue
         if " occurs " in udf or not st["leaves"] == st["unifiers"] == st["covered"]:
             print(f"skipped (not certified): {mod} {eqs}")
             continue
-        sig = trace_to_udf.Sig(str(fuzz.MODELS), mod, None) if False else None
-        terms = [(trace_to_udf.parse_meta(l), trace_to_udf.parse_meta(r)) for l, r in eqs]
-        vs = sorted({x for e in terms for t in e for x in trace_to_udf.walk(t) if isinstance(x, V)},
+        sig = footprint_to_udf.Sig(str(fuzz.MODELS), mod, None) if False else None
+        terms = [(footprint_to_udf.parse_meta(l), footprint_to_udf.parse_meta(r)) for l, r in eqs]
+        vs = sorted({x for e in terms for t in e for x in footprint_to_udf.walk(t) if isinstance(x, V)},
                     key=lambda x: x.name)
-        top = trace_to_udf.walk(terms[0][0])
+        top = footprint_to_udf.walk(terms[0][0])
         sort = next(iter(fuzz.SIGS[mod]))
         ls = LEAN_SORT.get
         alpha = sort if len(terms) == 1 else f"Sys{len(terms)}"
@@ -232,10 +232,10 @@ def main():
         rhs = mk([lean(r) for _, r in terms])
         answers = []
         for a in st["answer_terms"]:
-            bs = sorted({y for t in a.values() for y in trace_to_udf.walk(t) if isinstance(y, V)},
+            bs = sorted({y for t in a.values() for y in footprint_to_udf.walk(t) if isinstance(y, V)},
                         key=lambda y: y.name)
             ren = {y: V(f"y{j}", y.sort) for j, y in enumerate(bs)}
-            img = tup([lean(trace_to_udf.subst(a.get(x, x), ren)) for x in vs])
+            img = tup([lean(footprint_to_udf.subst(a.get(x, x), ren)) for x in vs])
             if bs:
                 answers.append(f".bind fun ({tup([lean(ren[y]) for y in bs])} : {tupty([ls(y.sort, y.sort) for y in bs])}) => {img}")
             else:

@@ -1,7 +1,7 @@
 # Certificate normalization: working notes
 
 Goal: every unification problem of the fragment gets a certificate the Lean checker accepts.
-Maude's trace stays the certificate's backbone; an untrusted normalizer turns it into steps
+Maude's footprint stays the certificate's backbone; an untrusted normalizer turns it into steps
 of the checker's calculus; the checker gains only general, proved rules.
 
 ## Phase 0: what fails (fuzzer)
@@ -75,7 +75,7 @@ This choice decides the shape of the normalizer and must be settled before code.
 ## Next gap: equations that fail by size (cycles)
 
 `W + a ≟ box(k(W))` has no solution: count the constructors, the left side has `|W| + 1`,
-the right side `|W| + 2`. Neither Maude's trace (no branch) nor the calculus closes it:
+the right side `|W| + 2`. Neither Maude's footprint (no branch) nor the calculus closes it:
 abstracting and solving reproduces the equation, so our derivation does not terminate (38
 of the 39 remaining fuzz failures). The `occurs` step (`X = cell(X)`) is the special case,
 and Lean already rejects it today (the tactic maps it to `clash`, which needs two
