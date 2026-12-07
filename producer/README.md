@@ -11,7 +11,7 @@ trusted: Lean checks every certificate.
 |---|---|
 | `../maude/` | Maude that prints its unification footprint (`MAUDE_UNIFICATION_TRACE`); build it with `maude/build.sh`. |
 | `tools/footprint_tree.py` | Runs the instrumented Maude and rebuilds its search tree from the footprint. |
-| `tools/footprint_to_udf.py` | Extracts the UDF derivation from the tree: free steps, ACU steps with Maude's bases, and a `cover` per leaf from Maude's filter. |
+| `tools/footprint_to_udf.py` | Translates a footprint into the UDF derivation (no unification; `request.json footprint.txt` rebuilds `unify.py`'s certificate): free steps, ACU steps with Maude's bases, and a `cover` per leaf from Maude's filter. |
 | `tools/unify.py` | Entry of `maude_unify`: unifiers and certificates for narrowing. |
 | `tools/udf.py` | Entry of `certify_comp` when no stored certificate exists: a derivation covered by given unifiers. |
 | `tools/match.py` | Entry of `maude_match` (subsumption by matching). |

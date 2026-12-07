@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Extract a UDF derivation (documentation/derivation-format.md) from Maude's unification footprint.
 
-  python3 producer/tools/footprint_to_udf.py model.maude Module 'lhs-meta' 'rhs-meta' ...
-      # prints the derivation of  lhs =? rhs /\\ ...  and checks its leaves
+  python3 producer/tools/footprint_to_udf.py request.json footprint.txt [k]
+      # rebuilds unify.py's certificate of problem k from its footprint (no unification)
 
 The derivation follows the calculus of the format. Its states and free steps (delete,
 decomp, elim, clash, occurs) are recomputed here, which is syntactic; the arithmetic of
@@ -769,16 +769,29 @@ def chain(covers, k):
     return k, beta
 
 
+def unify(model, module, eqs):
+    """The single run of the instrumented Maude on  eqs  (filtered unification): its
+    footprint, and its printed output (the module's signature, for `Sig`)."""
+    footprint, _, out = footprint_tree.run(model, module, eqs, filtered=True, before=Sig.command(module))
+    return footprint, out
+
+
 def extract(model, module, eqs, answers=None, context=(), canonical=False):
-    """The UDF text and statistics: leaves, leaves that are unifiers, answers, leaves
-    covered by an answer, and Maude's unfiltered count. The answers are the given ones
-    (substitutions, dicts from variables to terms) or else Maude's filtered unifiers.
+    """`unify`, then `translate` its footprint."""
+    footprint, out = unify(model, module, eqs)
+    return translate(model, module, eqs, footprint, out, answers, context, canonical)
+
+
+def translate(model, module, eqs, footprint, out=None, answers=None, context=(), canonical=False):
+    """The UDF text, from Maude's footprint of unifying  eqs  (no unification is run here),
+    and statistics: leaves, leaves that are unifiers, answers, leaves covered by an answer.
+    The answers are the given ones (substitutions, dicts from variables to terms) or else
+    Maude's filtered unifiers. `out`: Maude's output of the same run, for the signature
+    (None: read the signature from the model by a run of its own).
     `context` adds variables that occur in no equation (a leaf keeps them as they are).
     `canonical`: each answer's variables are named #1, #2, ... in the order of their names,
     as Lean's decoding of the answers binds them (maudeUnify.lean), so that the derivation
     is stated in the obligation's own names (Reflect/Tactic.lean)."""
-    # one Maude run: the module, and the filtered unification with its footprint
-    footprint, nr, out = footprint_tree.run(model, module, eqs, filtered=True, before=Sig.command(module))
     sig = Sig(model, module, out)
     problem = [(sig.norm(parse_meta(l)), sig.norm(parse_meta(r))) for l, r in eqs]
     variables = sorted({x for e in problem for t in e for x in walk(t) if isinstance(x, V)}
@@ -793,8 +806,8 @@ def extract(model, module, eqs, answers=None, context=(), canonical=False):
     covers, survivors, maude_answers, free = filter_events(footprint)
     if own:
         # without variables, Maude's one unifier binds nothing (no binding events): the
-        # empty substitution
-        if not maude_answers and not variables and nr:
+        # empty substitution, if the search found a unifier
+        if not maude_answers and not variables and d.leaves:
             maude_answers = [{}]
         # a variable in no equation is left as it is (Lean's decoding binds it so too)
         answers = [{**{v: v for v in variables}, **a} for a in maude_answers]
@@ -880,15 +893,21 @@ def extract(model, module, eqs, answers=None, context=(), canonical=False):
     for sid, rule, args, prem in d.steps:
         lines.append(f"(step {sid} {rule}{' ' + args if args else ''} :premises ({' '.join(prem)}))")
     return "\n".join(lines), dict(leaves=len(d.leaves), unifiers=sound, answers=len(answers),
-                                   covered=covered, from_footprint=from_footprint, maude=nr, footprint=footprint,
+                                   covered=covered, from_footprint=from_footprint,
                                    answer_terms=answers)
 
 
 def main():
-    model, module, *sides = sys.argv[1:]
-    text, stats = extract(model, module, list(zip(sides[::2], sides[1::2])))
+    """python3 footprint_to_udf.py request.json footprint.txt [k]: the certificate of problem k
+    (default 0) of a unify.py request, from its footprint; unify.py's cert.udf, rebuilt."""
+    import json, os, unify
+    req = json.load(open(sys.argv[1]))
+    footprint = open(sys.argv[2]).read()
+    p = req["problems"][int(sys.argv[3]) if len(sys.argv) > 3 else 0]
+    context = [V(v["name"], v["sort"]) for v in p.get("vars", [])]
+    text, _ = translate(os.path.abspath(req["model"]), "CTOR", unify.equations(p), footprint,
+                        context=context, canonical=True)
     print(text)
-    print("; " + ", ".join(f"{k} {v}" for k, v in stats.items() if k != "answer_terms"), file=sys.stderr)
 
 
 if __name__ == "__main__":

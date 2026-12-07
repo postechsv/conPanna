@@ -48,18 +48,26 @@ def dump(i, n, footprint, udf):
         f.write(udf + "\n")
 
 
+def equations(p):
+    """A request's problem as meta-level equations."""
+    return [(render(p["lhs"]), render(p["rhs"]))]
+
+
 def certify(req):
     import footprint_to_udf as tu
+    model = os.path.abspath(req["model"])
     unifiers, udfs = [], []
     for i, p in enumerate(req["problems"]):
         context = [tu.V(v["name"], v["sort"]) for v in p.get("vars", [])]
-        text, st = tu.extract(os.path.abspath(req["model"]), "CTOR", [(render(p["lhs"]), render(p["rhs"]))],
-                              context=context, canonical=True)
+        # 1. the single run of the instrumented Maude: its footprint
+        footprint, out = tu.unify(model, "CTOR", equations(p))
+        # 2. the certificate, translated from the footprint
+        text, st = tu.translate(model, "CTOR", equations(p), footprint, out, context=context, canonical=True)
         if st["covered"] < st["leaves"]:
             raise SystemExit(f"unify.py: a leaf of the derivation is not covered\n\n{text}")
         unifiers.append([{x.name: term_json(t) for x, t in a.items()} for a in st["answer_terms"]])
         udfs.append(text)
-        dump(i, len(req["problems"]), st["footprint"], text)
+        dump(i, len(req["problems"]), footprint, text)
     json.dump({"unifiers": unifiers, "udf": udfs}, sys.stdout)
 
 
